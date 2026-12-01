@@ -89,6 +89,37 @@ test('skrip rawprint.ps1: kompilasi & penanganan printer tidak ada', { skip: !pr
   assert.match(out, /Printer tidak ditemukan/);
 });
 
+test('skrip rawprint.ps1 -Worker: perintah lewat stdin (ping, info, print ke printer tidak ada)', { skip: !printer.isWindows }, () => {
+  const b = (s) => Buffer.from(s, 'utf8').toString('base64');
+  const input = ['1 ping', '2 info', `3 print ${b('Printer Yang Tidak Ada 123')} ${b('Tes')} ${Buffer.from('\x1b@tes\n', 'latin1').toString('base64')}`, '4 hapus semua', ''].join('\n');
+  const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, '..', 'scripts', 'rawprint.ps1'), '-Worker'], { input, encoding: 'utf8', windowsHide: true });
+  const lines = out.trim().split(/\r?\n/);
+  assert.equal(lines[0], 'READY');
+  const res = Object.fromEntries(lines.slice(1).map((l) => { const [id, st, p] = l.split(' '); return [id, { st, text: Buffer.from(p, 'base64').toString('utf8') }]; }));
+  assert.deepEqual(res['1'], { st: 'OK', text: 'pong' });
+  assert.equal(res['2'].st, 'OK');
+  assert.equal(res['3'].st, 'ERR');
+  assert.match(res['3'].text, /Printer tidak ditemukan/);
+  assert.equal(res['4'].st, 'ERR');
+});
+
+test('layanan cetak (worker) cepat & hidup lagi setelah mati', { skip: !printer.isWindows }, async () => {
+  await printer.warmup();
+  let t = Date.now();
+  const list = await printer.listPrinters({ fresh: true });
+  assert.ok(Array.isArray(list));
+  assert.ok(Date.now() - t < 500, `cek printer harus instan, butuh ${Date.now() - t} ms`);
+  t = Date.now();
+  const r = await printer.printRaw('Printer Yang Tidak Ada 123', Buffer.from('x'));
+  assert.match(r.message, /tidak ditemukan/);
+  assert.ok(Date.now() - t < 500, `cetak harus instan, butuh ${Date.now() - t} ms`);
+  printer.shutdown(); // seolah worker mati -> permintaan berikutnya menyalakan ulang
+  const r2 = await printer.printRaw('Printer Yang Tidak Ada 123', Buffer.from('x'));
+  assert.match(r2.message, /tidak ditemukan/);
+  assert.deepEqual(await printer.listPrinters({ fresh: true }), list);
+  printer.shutdown();
+});
+
 test('pilihan "printer default Windows" diterjemahkan ke nama printer', { skip: !printer.isWindows }, async () => {
   assert.equal(await printer.resolvePrinter('Printer X'), 'Printer X');
   const def = await printer.resolvePrinter(printer.DEFAULT_PRINTER);

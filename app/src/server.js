@@ -6,6 +6,8 @@ const { createApp } = require('./app');
 const voucherService = require('./services/voucherService');
 const { runBackup } = require('../scripts/backup');
 const { nowSql } = require('./lib/format');
+const settings = require('./lib/settings');
+const printer = require('./lib/printer');
 
 const log = (...a) => console.log(`[${nowSql()}]`, ...a);
 
@@ -20,6 +22,8 @@ async function main() {
   app.listen(config.port, '0.0.0.0', () => {
     log(`Husada Mart berjalan di http://localhost:${config.port}`);
   });
+  // Nyalakan layanan cetak struk lebih awal agar struk pertama setelah Bayar juga langsung keluar.
+  if (printer.isWindows) settings.get('receipt_printer').then((p) => p && printer.warmup()).catch(() => {});
 
   // Voucher diterbitkan MANUAL oleh admin (menu Voucher). Server hanya menandai voucher yang lewat masa berlaku.
   const expireJob = () => voucherService.expireOld().then((n) => n && log(`${n} voucher ditandai kedaluwarsa.`)).catch((e) => log('Cek kedaluwarsa gagal:', e.message));
