@@ -195,6 +195,22 @@ router.post('/settings', async (req, res) => {
   res.redirect('/settings');
 });
 
+// Simpan langsung (tanpa tombol Simpan) untuk lebar kertas & printer struk
+router.post('/api/settings/struk', requireAdmin, async (req, res) => {
+  const before = await settings.all();
+  const d = {};
+  if (req.body.paper_width !== undefined) d.paper_width = v.oneOf(String(req.body.paper_width), 'Lebar kertas', ['58', '80']);
+  if (req.body.receipt_printer !== undefined) {
+    const name = String(req.body.receipt_printer || '').trim();
+    if (name && name !== before.receipt_printer && !(await printer.listPrinters({ fresh: true })).includes(name)) fail('Printer struk yang dipilih tidak ditemukan di Windows.');
+    d.receipt_printer = name;
+  }
+  if (!Object.keys(d).length) fail('Tidak ada yang disimpan.');
+  await settings.set(d);
+  await audit({ userId: req.user.id, action: 'SETTINGS_UPDATE', entity: 'settings', before: Object.fromEntries(Object.keys(d).map((k) => [k, before[k]])), after: d });
+  res.json({ ok: true, saved: d });
+});
+
 router.post('/settings/backup', async (req, res) => {
   const file = await runBackup();
   await audit({ userId: req.user.id, action: 'BACKUP', entity: 'backup', entityId: file });

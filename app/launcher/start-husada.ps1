@@ -101,6 +101,34 @@ if (-not $node) {
 }
 if (-not $node) { Show-Error 'Node.js tidak ditemukan. Instal Node.js 20+ dari nodejs.org.' }
 
+# Server sudah jalan tapi kodenya versi lama (mis. habis "git pull")? -> restart agar versi baru & database ikut diperbarui
+if (Test-Port $Port) {
+  $diskCommit = ''
+  try {
+    $gitDir = Join-Path (Split-Path -Parent $AppDir) '.git'
+    $head = (Get-Content (Join-Path $gitDir 'HEAD') -Raw).Trim()
+    if ($head -like 'ref:*') {
+      $ref = $head.Substring(4).Trim()
+      $refFile = Join-Path $gitDir ($ref -replace '/', '\')
+      if (Test-Path $refFile) { $diskCommit = (Get-Content $refFile -Raw).Trim() }
+      elseif (Test-Path (Join-Path $gitDir 'packed-refs')) {
+        $line = Get-Content (Join-Path $gitDir 'packed-refs') | Where-Object { $_ -like "* $ref" } | Select-Object -First 1
+        if ($line) { $diskCommit = $line.Split(' ')[0] }
+      }
+    } else { $diskCommit = $head }
+  } catch { $diskCommit = '' }
+  $running = ''
+  try { $running = (Invoke-RestMethod -Uri "http://localhost:$Port/api/version" -TimeoutSec 5).commit } catch { $running = '?' }
+  if ($diskCommit -and $running -ne $diskCommit) {
+    Write-Log "Versi server ($running) berbeda dengan kode di disk ($diskCommit): restart server"
+    Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
+      $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($_.OwningProcess)"
+      if ($p -and $p.Name -eq 'node.exe' -and $p.CommandLine -like '*server.js*') { Stop-Process -Id $p.ProcessId -Force }
+    }
+    for ($i = 0; $i -lt 20 -and (Test-Port $Port); $i++) { Start-Sleep -Milliseconds 500 }
+  }
+}
+
 if (-not (Test-Port $Port)) {
   Write-Log 'Memperbarui struktur database (migrasi)'
   $mig = Start-Process -FilePath $node -ArgumentList 'scripts\migrate.js' -WorkingDirectory $AppDir -WindowStyle Hidden -Wait -PassThru `

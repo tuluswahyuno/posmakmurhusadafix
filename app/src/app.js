@@ -47,6 +47,8 @@ function createApp({ sessionStore } = {}) {
   const staticOpts = { maxAge: config.isProduction ? '7d' : 0 };
   app.use('/static', express.static(path.join(__dirname, 'public'), staticOpts));
   app.use('/vendor/inter', express.static(nm('@fontsource-variable/inter'), staticOpts));
+  // versi kode server yang sedang berjalan (tanpa login; hanya hash commit) — dipakai peluncur
+  app.get('/api/version', (req, res) => res.json(require('./lib/version').STARTED));
   app.get('/favicon.ico', (req, res) => res.type('image/svg+xml').sendFile(path.join(__dirname, 'public', 'img', 'favicon.svg')));
   app.get('/vendor/alpine.js', (req, res) => res.sendFile(nm('alpinejs/dist/cdn.min.js')));
   app.get('/vendor/chart.js', (req, res) => res.sendFile(nm('chart.js/dist/chart.umd.min.js')));

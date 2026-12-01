@@ -11,13 +11,26 @@
         <div class="field"><label for="sa">Alamat</label><input class="input" id="sa" name="store_address" value="<%= cfg.store_address %>" maxlength="150"></div>
         <div class="field"><label for="sp">Telepon <span class="muted">(opsional)</span></label><input class="input" id="sp" name="store_phone" value="<%= cfg.store_phone %>" maxlength="30"></div>
         <div class="field"><label for="rf">Teks bawah struk</label><input class="input" id="rf" name="receipt_footer" value="<%= cfg.receipt_footer %>" maxlength="150"></div>
-        <div class="field"><label>Lebar kertas printer thermal</label>
+        <div class="field" x-data="{ w: <%= JSON.stringify(cfg.paper_width === '58' ? '58' : '80') %>,
+            async pick(val) {
+              if (val === this.w) return;
+              const old = this.w; this.w = val;
+              try { await HM.api('/api/settings/struk', { method: 'POST', body: { paper_width: val } }); HM.toast('Lebar kertas ' + val + ' mm disimpan.', 'success', 2500); }
+              catch (e) { this.w = old; HM.toast((e.data && e.data.error) || e.message, 'error', 6000); }
+            } }">
+          <label>Lebar kertas printer thermal <span class="muted small">(langsung tersimpan)</span></label>
           <div class="seg">
-            <label class="<%= cfg.paper_width === '58' ? 'on' : '' %>"><input type="radio" name="paper_width" value="58" class="sr-only" <%= cfg.paper_width === '58' ? 'checked' : '' %> onchange="this.closest('.seg').querySelectorAll('label').forEach(l=>l.classList.toggle('on', l.contains(this)))"> 58 mm</label>
-            <label class="<%= cfg.paper_width === '80' ? 'on' : '' %>"><input type="radio" name="paper_width" value="80" class="sr-only" <%= cfg.paper_width === '80' ? 'checked' : '' %> onchange="this.closest('.seg').querySelectorAll('label').forEach(l=>l.classList.toggle('on', l.contains(this)))"> 80 mm</label>
+            <label :class="{ on: w === '58' }"><input type="radio" name="paper_width" value="58" class="sr-only" :checked="w === '58'" @change="pick('58')"> 58 mm</label>
+            <label :class="{ on: w === '80' }"><input type="radio" name="paper_width" value="80" class="sr-only" :checked="w === '80'" @change="pick('80')"> 80 mm</label>
           </div>
-          </div>
-        <div class="field" x-data="{ p: <%= JSON.stringify(cfg.receipt_printer || '') %>, busy: false,
+        </div>
+        <div class="field" x-data="{ p: <%= JSON.stringify(cfg.receipt_printer || '') %>, saved: <%= JSON.stringify(cfg.receipt_printer || '') %>, busy: false,
+            async save() {
+              if (this.p === this.saved) return;
+              try { await HM.api('/api/settings/struk', { method: 'POST', body: { receipt_printer: this.p } }); this.saved = this.p;
+                    HM.toast(this.p ? 'Printer struk disimpan: ' + this.p : 'Struk dicetak lewat browser (printer struk dikosongkan).', 'success', 3500); }
+              catch (e) { this.p = this.saved; HM.toast((e.data && e.data.error) || e.message, 'error', 6000); }
+            },
             async test() {
               if (!this.p) { HM.toast('Pilih printer struk dulu.', 'error'); return; }
               this.busy = true;
@@ -25,10 +38,10 @@
               catch (e) { HM.toast((e.data && e.data.message) || e.message, 'error', 7000); }
               finally { this.busy = false; }
             } }">
-          <label for="rp">Printer struk (cetak otomatis tanpa dialog)</label>
+          <label for="rp">Printer struk (cetak otomatis tanpa dialog) <span class="muted small">(langsung tersimpan)</span></label>
           <div style="display:flex;gap:8px;align-items:flex-start">
             <div style="flex:1">
-              <select class="select" id="rp" name="receipt_printer" x-model="p">
+              <select class="select" id="rp" name="receipt_printer" x-model="p" @change="save()">
                 <option value="">— Lewat browser (muncul dialog Print) —</option>
                 <% printers.forEach((n) => { %><option value="<%= n %>"><%= n %></option><% }) %>
                 <% if (cfg.receipt_printer && !printers.includes(cfg.receipt_printer)) { %><option value="<%= cfg.receipt_printer %>"><%= cfg.receipt_printer %> (tidak terhubung)</option><% } %>
