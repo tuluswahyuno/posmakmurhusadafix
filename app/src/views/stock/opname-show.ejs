@@ -1,0 +1,29 @@
+<% const diffs = items.filter((i) => i.diff_qty !== 0); const value = items.reduce((s, i) => s + i.diff_qty * i.cost_price, 0); %>
+<div class="page-head">
+  <div>
+    <div class="crumb"><a href="/stock/opname">Stok Opname</a> <%- icon('chevron-right', 'sm') %> Detail</div>
+    <h1><%= op.opname_no %></h1>
+    <div class="sub"><%= fmt.datetime(op.created_at) %> · <%= op.user_name %><%= op.notes ? ' · ' + op.notes : '' %></div>
+  </div>
+  <a class="btn btn-primary" href="/pdf/opname/<%= op.id %>" target="_blank"><%- icon('file-down', 'sm') %> Berita acara PDF</a>
+</div>
+<%- include('../partials/print-head', { docTitle: 'Berita Acara Stok Opname', docSub: op.opname_no,
+  meta: [['Waktu', fmt.datetime(op.created_at)], ['Petugas', op.user_name], ['Barang dihitung', fmt.num(items.length)], ['Disesuaikan', fmt.num(diffs.length)], ['Nilai selisih', fmt.rupiah(value)]] }) %>
+<div class="grid g3 no-print" style="margin-bottom:16px">
+  <div class="card stat"><div class="stat-label">Barang dihitung</div><div class="stat-value"><%= items.length %></div></div>
+  <div class="card stat"><div class="stat-label">Disesuaikan</div><div class="stat-value"><%= diffs.length %></div></div>
+  <div class="card stat"><div class="stat-label">Nilai selisih (HPP)</div><div class="stat-value <%= value < 0 ? 'neg' : '' %>"><%= fmt.rupiah(value) %></div></div>
+</div>
+<div class="card">
+  <table class="table compact">
+    <thead><tr><th>Kode</th><th>Barang</th><th class="r">Sistem</th><th class="r">Fisik</th><th class="r">Selisih</th><th class="r">Nilai</th></tr></thead>
+    <tbody>
+    <% items.forEach((i) => { %>
+      <tr><td class="mono muted"><%= i.sku %></td><td><%= i.name %></td><td class="r"><%= i.system_qty %></td><td class="r strong"><%= i.physical_qty %></td>
+        <td class="r strong <%= i.diff_qty < 0 ? 'neg' : i.diff_qty > 0 ? 'up' : 'muted' %>"><%= i.diff_qty > 0 ? '+' : '' %><%= i.diff_qty %></td>
+        <td class="r"><%= i.diff_qty ? fmt.rupiah(i.diff_qty * i.cost_price) : '—' %></td></tr>
+    <% }) %>
+    </tbody>
+  </table>
+</div>
+<%- include('../partials/print-foot', { signs: [['Petugas hitung', op.user_name], ['Saksi', ''], ['Mengetahui', 'Pengurus Koperasi']], note: op.notes ? 'Catatan: ' + op.notes : 'Stok sistem telah disesuaikan dengan hasil hitung fisik.' }) %>

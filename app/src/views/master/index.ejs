@@ -1,0 +1,52 @@
+<div class="page-head">
+  <div><h1>Master Data</h1><div class="sub">Kategori, satuan, dan supplier. Data yang sedang dipakai tidak bisa dihapus.</div></div>
+</div>
+<div class="tabs">
+  <% Object.entries(masters).forEach(([k, mm]) => { %><a href="/master/<%= k %>" class="<%= k === type ? 'on' : '' %>"><%= mm.title %></a><% }) %>
+</div>
+<div class="grid g-main" x-data="{ edit: null }">
+  <div class="card">
+    <table class="table">
+      <thead><tr><% m.fields.forEach((f) => { %><th><%= f.label %></th><% }) %><th class="r">Dipakai</th><th></th></tr></thead>
+      <tbody>
+      <% rows.forEach((r) => { %>
+        <tr>
+          <% m.fields.forEach((f, i) => { %><td class="<%= i === 0 ? 'strong' : 'small' %>"><%= r[f.key] || '—' %></td><% }) %>
+          <td class="r"><%= r.used %></td>
+          <td class="actions-cell">
+            <button class="btn btn-sm btn-ghost" @click="edit = <%= JSON.stringify(Object.fromEntries([['id', r.id], ...m.fields.map((f) => [f.key, r[f.key] || ''])])) %>"><%- icon('pencil', 'sm') %></button>
+            <% if (!r.used) { %>
+              <form method="post" action="/master/<%= type %>/<%= r.id %>/delete" style="display:inline" data-confirm="<%= m.title %> &quot;<%= r.name %>&quot; akan dihapus permanen." data-confirm-title="Hapus <%= m.title.toLowerCase() %>?" data-confirm-tone="danger" data-confirm-ok="Ya, hapus">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-sm btn-ghost" type="submit"><%- icon('trash-2', 'sm') %></button>
+              </form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <% if (!rows.length) { %><div class="empty">Belum ada data.</div><% } %>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Tambah <%= m.title.toLowerCase() %></h2></div>
+    <form method="post" action="/master/<%= type %>" class="card-body">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <% m.fields.forEach((f) => { %>
+        <div class="field"><label><%= f.label %><%= f.optional ? ' (opsional)' : '' %></label><input class="input" name="<%= f.key %>" maxlength="<%= f.max %>" <%= f.optional ? '' : 'required' %> <%= f.upper ? 'style=text-transform:uppercase' : '' %>></div>
+      <% }) %>
+      <button class="btn btn-primary" type="submit"><%- icon('plus', 'sm') %> Tambah</button>
+    </form>
+  </div>
+  <div class="modal-back" x-show="edit" x-cloak @mousedown.self="edit = null">
+    <template x-if="edit">
+      <form class="modal" method="post" :action="'/master/<%= type %>/' + edit.id">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="modal-head"><h2>Ubah <%= m.title.toLowerCase() %></h2></div>
+        <div class="modal-body">
+          <% m.fields.forEach((f) => { %><div class="field"><label><%= f.label %></label><input class="input" name="<%= f.key %>" x-model="edit.<%= f.key %>" maxlength="<%= f.max %>" <%= f.optional ? '' : 'required' %>></div><% }) %>
+        </div>
+        <div class="modal-foot"><button type="button" class="btn" @click="edit = null">Batal</button><button class="btn btn-primary" type="submit">Simpan</button></div>
+      </form>
+    </template>
+  </div>
+</div>

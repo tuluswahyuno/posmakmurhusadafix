@@ -1,0 +1,71 @@
+<script>
+  window.adjApp = function (initial) {
+    return {
+      product: initial, q: '', results: [], rIdx: 0, direction: 'out', qty: '', reason: 'RUSAK',
+      async search() {
+        const q = this.q.trim(); if (q.length < 2) { this.results = []; return; }
+        clearTimeout(this._t);
+        this._t = setTimeout(async () => { try { this.results = await HM.api('/api/products/search?all=1&q=' + encodeURIComponent(q)); this.rIdx = 0; } catch (e) { HM.toast(e.message, 'error'); } }, 180);
+      },
+      pick(p) { if (!p) return; this.product = p; this.q = ''; this.results = []; this.$nextTick(() => this.$refs.qty.focus()); },
+      get after() { const n = parseInt(this.qty, 10) || 0; return this.product ? this.product.stock + (this.direction === 'out' ? -n : n) : 0; },
+    };
+  };
+</script>
+<div class="page-head">
+  <div><h1>Penyesuaian Stok</h1><div class="sub">Untuk barang rusak, hilang, kedaluwarsa, dipakai sendiri, atau koreksi. Setiap penyesuaian tercatat di kartu stok.</div></div>
+</div>
+<div class="grid g-main">
+  <div class="card" x-data="adjApp(<%= JSON.stringify(product) %>)">
+    <div class="card-head"><h2>Penyesuaian baru</h2></div>
+    <form method="post" action="/stock/adjust" class="card-body" @submit="if (!product) { $event.preventDefault(); HM.toast('Pilih barang dahulu.', 'error'); }">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="productId" :value="product ? product.id : ''">
+      <div class="field" style="position:relative">
+        <label>Barang</label>
+        <template x-if="product">
+          <div class="member-card"><div style="flex:1"><div class="strong" x-text="product.name"></div><div class="xs muted"><span x-text="product.sku"></span> · Stok sistem <b x-text="product.stock"></b></div></div>
+            <button type="button" class="btn btn-ghost btn-icon" @click="product = null; $nextTick(() => $refs.q.focus())"><%- icon('x', 'sm') %></button></div>
+        </template>
+        <div x-show="!product" class="scan-box">
+          <%- icon('search') %>
+          <input class="input" x-ref="q" x-model="q" @input="search()" @keydown.enter.prevent="pick(results[rIdx])" @keydown.arrow-down.prevent="rIdx = Math.min(rIdx + 1, results.length - 1)" @keydown.arrow-up.prevent="rIdx = Math.max(rIdx - 1, 0)" placeholder="Cari / scan barang…" autocomplete="off" style="padding:9px 12px 9px 42px;font-size:14px">
+          <div class="suggest" x-show="results.length" @mousedown.prevent>
+            <template x-for="(p, i) in results" :key="p.id">
+              <div class="suggest-item" :class="{ on: i === rIdx }" @click="pick(p)" @mouseenter="rIdx = i"><div><div class="nm" x-text="p.name"></div><div class="meta" x-text="p.sku + ' · Stok ' + p.stock"></div></div></div>
+            </template>
+          </div>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field"><label>Arah</label>
+          <div class="seg" style="display:flex">
+            <label :class="{ on: direction === 'out' }" style="flex:1;justify-content:center"><input type="radio" name="direction" value="out" x-model="direction" class="sr-only"><%- icon('package-minus', 'sm') %> Kurangi</label>
+            <label :class="{ on: direction === 'in' }" style="flex:1;justify-content:center"><input type="radio" name="direction" value="in" x-model="direction" class="sr-only"><%- icon('package-plus', 'sm') %> Tambah</label>
+          </div></div>
+        <div class="field"><label for="qty">Jumlah</label><input class="input" id="qty" x-ref="qty" name="qty" type="number" min="1" step="1" x-model="qty" required></div>
+        <div class="field"><label for="reason">Alasan</label>
+          <select class="select" id="reason" name="reason" x-model="reason">
+            <% Object.entries(reasons).forEach(([k, v]) => { %><option value="<%= k %>"><%= v %></option><% }) %>
+          </select></div>
+        <div class="field"><label>Stok setelah</label><div class="input" style="background:var(--surface-2)" :class="after < 0 ? 'neg strong' : 'strong'" x-text="product ? after : '—'"></div></div>
+        <div class="field full"><label for="note">Catatan <span class="muted" x-text="reason === 'LAINNYA' ? '(wajib)' : '(opsional)'"></span></label><input class="input" id="note" name="note" maxlength="255" :required="reason === 'LAINNYA'"></div>
+      </div>
+      <button class="btn btn-primary" type="submit"><%- icon('save', 'sm') %> Simpan penyesuaian</button>
+    </form>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Penyesuaian terakhir</h2><a class="btn btn-sm" href="/reports/penyesuaian?preset=month">Laporan</a></div>
+    <% if (!recent.length) { %><div class="empty">Belum ada penyesuaian.</div><% } %>
+    <% recent.forEach((a) => { %>
+      <div class="list-row" style="align-items:flex-start">
+        <span class="badge <%= a.qty_change < 0 ? 'red' : 'green' %>"><%= a.qty_change > 0 ? '+' : '−' %><%= Math.abs(a.qty_change) %></span>
+        <div style="flex:1;min-width:0">
+          <div class="small strong"><%= a.name %></div>
+          <div class="xs muted"><%= reasons[a.reason] %><%= a.note ? ' — ' + a.note : '' %></div>
+          <div class="xs muted"><%= fmt.datetime(a.created_at) %> · <%= a.user_name %> · <span class="mono"><%= a.adj_no %></span></div>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+</div>

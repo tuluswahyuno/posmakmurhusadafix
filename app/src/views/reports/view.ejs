@@ -1,0 +1,107 @@
+<%
+  const cell = (c, v) => {
+    if (v == null || v === '') return '';
+    switch (c.type) {
+      case 'money': return fmt.rupiah(v);
+      case 'int': return fmt.num(v);
+      case 'pct': return fmt.num2(v) + '%';
+      case 'date': return fmt.date(v);
+      case 'datetime': return fmt.datetime(v);
+      case 'period': return fmt.periodLabel(v);
+      default: return v;
+    }
+  };
+  const numeric = (c) => ['money', 'int', 'pct'].includes(c.type);
+  const groups = {};
+  Object.entries(reports).forEach(([k, d]) => { (groups[d.group] = groups[d.group] || []).push([k, d]); });
+  const qsObj = report.noPeriod ? {} : { preset: period.preset, from: period.from, to: period.to };
+  if (query.sort) qsObj.sort = query.sort;
+  const qs = new URLSearchParams(qsObj).toString();
+  const t = report.totals;
+%>
+<div class="page-head no-print">
+  <div><h1>Laporan</h1><div class="sub">Semua angka hanya dari transaksi berstatus selesai (void tidak dihitung).</div></div>
+</div>
+<div class="report-layout">
+  <nav class="card report-nav no-print">
+    <% Object.entries(groups).forEach(([g, list]) => { %>
+      <div class="g"><%= g %></div>
+      <% list.forEach(([k, d]) => { %><a href="/reports/<%= k %><%= !['persediaan', 'stok-menipis'].includes(k) ? '?' + new URLSearchParams({ preset: period.preset, from: period.from, to: period.to }) : '' %>" class="<%= k === key ? 'on' : '' %>"><%= d.label %></a><% }) %>
+    <% }) %>
+  </nav>
+  <div class="stack" style="min-width:0">
+    <%- include('../partials/print-head', {
+      docTitle: report.title,
+      docSub: report.noPeriod ? 'Per ' + fmt.longDate(fmt.ymd()) : 'Periode ' + fmt.longDate(period.from) + (period.from !== period.to ? ' s.d. ' + fmt.longDate(period.to) : ''),
+      meta: [['Jumlah baris', fmt.num(report.rows.length)], ['Sumber', 'Transaksi berstatus selesai'], ['Dicetak', fmt.datetime(new Date())]],
+    }) %>
+    <div class="card">
+      <div class="card-head no-print" style="flex-wrap:wrap">
+        <div>
+          <h2><%= report.title %></h2>
+          <div class="sub"><%= report.noPeriod ? 'Kondisi saat ini · ' + fmt.longDate(fmt.ymd()) : fmt.longDate(period.from) + (period.from !== period.to ? ' – ' + fmt.longDate(period.to) : '') %> · <%= report.rows.length %> baris</div>
+        </div>
+        <div class="actions no-print">
+          <% if (report.sortable) { %>
+            <div class="seg">
+              <% [['qty', 'Terlaris'], ['omzet', 'Omzet'], ['laba', 'Laba']].forEach(([s, l]) => { %>
+                <a href="?<%= new URLSearchParams({ ...qsObj, sort: s }) %>" class="<%= (query.sort || 'qty') === s ? 'on' : '' %>"><%= l %></a>
+              <% }) %>
+            </div>
+          <% } %>
+          <a class="btn btn-sm" href="/pdf/report/<%= key %>?<%= qs %>" target="_blank"><%- icon('file-down', 'sm') %> PDF</a>
+          <a class="btn btn-sm btn-primary" href="/reports/<%= key %>/export?<%= qs %>"><%- icon('file-spreadsheet', 'sm') %> Excel</a>
+        </div>
+      </div>
+      <% if (!report.noPeriod) { %><div class="toolbar no-print"><%- include('../partials/period', { period, extraParams: query.sort ? { sort: query.sort } : {} }) %></div><% } %>
+
+      <% if (t && ['penjualan', 'laba-bulanan'].includes(key)) { %>
+        <div class="grid g4" style="padding:16px 18px 16px">
+          <div><div class="muted small">Penjualan</div><div class="stat-value" style="font-size:20px"><%= fmt.rupiah(t.omzet) %></div></div>
+          <div><div class="muted small">HPP</div><div class="stat-value" style="font-size:20px"><%= fmt.rupiah(t.hpp) %></div></div>
+          <div><div class="muted small">Laba kotor</div><div class="stat-value" style="font-size:20px;color:var(--brand-600)"><%= fmt.rupiah(t.laba) %></div></div>
+          <div><div class="muted small">Margin · Transaksi</div><div class="stat-value" style="font-size:20px"><%= fmt.num2(t.margin) %>% · <%= fmt.num(t.trx) %></div></div>
+        </div>
+        <% if (report.rows.length > 1) { %><div class="card-body no-print"><div class="chart-box" style="height:240px"><canvas id="repChart"></canvas></div></div><% } %>
+      <% } %>
+
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><% report.columns.forEach((c) => { %><th class="<%= numeric(c) ? 'r' : '' %>"><%= c.label %></th><% }) %></tr></thead>
+          <tbody>
+          <% report.rows.forEach((r) => { %>
+            <tr><% report.columns.forEach((c) => { %><td class="<%= numeric(c) ? 'r' : '' %> <%= (c.key === 'laba' || c.key === 'nilai' || c.key === 'selisih') && Number(r[c.key]) < 0 ? 'neg' : '' %>"><%= cell(c, r[c.key]) %></td><% }) %></tr>
+          <% }) %>
+          </tbody>
+          <% if (t && report.rows.length) { %>
+            <tfoot><tr><% report.columns.forEach((c, i) => { %><td class="<%= numeric(c) ? 'r' : '' %>"><%= i === 0 ? 'Total' : (t[c.key] != null ? cell(c, t[c.key]) : '') %></td><% }) %></tr></tfoot>
+          <% } %>
+        </table>
+        <% if (!report.rows.length) { %><div class="empty"><%- icon('chart-column') %><div>Tidak ada data untuk periode ini.</div></div><% } %>
+      </div>
+      <% if (report.note) { %><div class="card-foot small muted"><%- icon('info', 'sm') %> <%= report.note %></div><% } %>
+    </div>
+    <%- include('../partials/print-foot', { signs: key === 'rekap-kasir' ? [['Kasir', ''], ['Diterima oleh', '']] : [['Dibuat oleh', user.name], ['Mengetahui', 'Pengurus Koperasi']] }) %>
+  </div>
+</div>
+<% if (report.chart && report.rows.length > 1) { %>
+<script src="/vendor/chart.js"></script>
+<script>
+  (function () {
+    const rows = <%- JSON.stringify(report.rows.map((r) => ({ l: r[report.chart.label], a: Number(r[report.chart.value]), b: Number(r[report.chart.value2]) }))) %>;
+    const lbl = (s) => s.length === 7 ? s.slice(5, 7) + '/' + s.slice(0, 4) : s.slice(8, 10) + '/' + s.slice(5, 7);
+    Chart.defaults.font.family = getComputedStyle(document.documentElement).getPropertyValue('--font');
+    Chart.defaults.color = '#7c847f';
+    new Chart(document.getElementById('repChart'), {
+      type: 'bar',
+      data: { labels: rows.map((r) => lbl(r.l)), datasets: [
+        { label: 'Penjualan', data: rows.map((r) => r.a), backgroundColor: '#3b5bdb', borderRadius: 4, maxBarThickness: 28 },
+        { label: 'Laba kotor', data: rows.map((r) => r.b), backgroundColor: '#e0b354', borderRadius: 4, maxBarThickness: 28 },
+      ] },
+      options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { position: 'top', align: 'end', labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true } }, tooltip: { callbacks: { label: (c) => ' ' + c.dataset.label + ': ' + HM.rp(c.parsed.y) } } },
+        scales: { x: { grid: { display: false } }, y: { beginAtZero: true, suggestedMax: 100000, grid: { color: '#efece5' }, border: { display: false }, ticks: { precision: 0,  callback: (v) => v >= 1e6 ? (v / 1e6).toLocaleString('id-ID') + ' jt' : v >= 1e3 ? (v / 1e3).toLocaleString('id-ID') + ' rb' : v } } } },
+    });
+  })();
+</script>
+<% } %>

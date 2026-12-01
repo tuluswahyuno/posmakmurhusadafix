@@ -1,0 +1,55 @@
+<% const V = sh.view; %>
+<div class="page-head">
+  <div>
+    <h1>Shift Saya <span class="badge green" style="vertical-align:middle"><span class="dot"></span>Sedang buka</span></h1>
+    <div class="sub"><%= sh.shift_no %> · dibuka <%= fmt.datetime(sh.opened_at) %> · <%= sh.cashier_name %></div>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/shift/riwayat"><%- icon('history', 'sm') %> Riwayat shift</a>
+    <a class="btn" href="/pdf/shift/<%= sh.id %>" target="_blank"><%- icon('file-down', 'sm') %> Laporan sementara</a>
+    <a class="btn btn-primary" href="/pos"><%- icon('scan-barcode', 'sm') %> Kembali ke kasir</a>
+  </div>
+</div>
+
+<div class="grid g4" style="margin-bottom:16px">
+  <div class="card stat"><div class="stat-label"><span class="stat-icon"><%- icon('wallet', 'sm') %></span> Modal awal</div><div class="stat-value"><%= fmt.rupiah(sh.opening_cash) %></div></div>
+  <div class="card stat"><div class="stat-label"><span class="stat-icon"><%- icon('banknote', 'sm') %></span> Penjualan tunai</div><div class="stat-value"><%= fmt.rupiah(V.cash) %></div><div class="stat-foot"><%= V.trx %> transaksi<%= V.voids ? ' · ' + V.voids + ' void' : '' %></div></div>
+  <div class="card stat"><div class="stat-label"><span class="stat-icon blue"><%- icon('qr-code', 'sm') %></span> QRIS / Transfer</div><div class="stat-value"><%= fmt.rupiah(V.qris) %></div><div class="stat-foot">Tidak di laci</div></div>
+  <div class="card stat"><div class="stat-label"><span class="stat-icon gold"><%- icon('ticket', 'sm') %></span> Voucher</div><div class="stat-value"><%= fmt.rupiah(V.voucher) %></div><div class="stat-foot">Tidak di laci</div></div>
+</div>
+
+<form method="post" action="/shift/<%= sh.id %>/close" x-data="cashCounter({ target: <%= V.expected %> })" class="grid g-main" style="align-items:start"
+      data-confirm="Shift akan ditutup dan laporan dibekukan. Setelah ditutup Anda perlu membuka shift baru untuk berjualan lagi." data-confirm-title="Tutup shift sekarang?" data-confirm-ok="Tutup shift">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="card">
+    <div class="card-head"><div><h2>Tutup shift: hitung uang laci</h2><div class="sub">Hitung semua uang fisik di laci (termasuk modal awal). Sistem otomatis menghitung selisihnya.</div></div></div>
+    <div class="card-body"><%- include('../partials/cash-counter', { denoms, showTarget: true }) %></div>
+  </div>
+  <div class="stack" style="position:sticky;top:20px">
+    <div class="card">
+      <div class="card-head"><h2>Rekonsiliasi laci</h2></div>
+      <div class="card-body">
+        <div class="recon">
+          <div><span>Modal awal</span><b><%= fmt.rupiah(sh.opening_cash) %></b></div>
+          <div><span>+ Penjualan tunai</span><b><%= fmt.rupiah(V.cash) %></b></div>
+          <div class="eq"><span>Seharusnya di laci</span><b><%= fmt.rupiah(V.expected) %></b></div>
+          <div><span>Uang dihitung</span><b x-text="HM.rp(total)"></b></div>
+          <div class="res" :class="diff === 0 ? 'ok' : (diff > 0 ? 'over' : 'under')">
+            <span x-text="diff === 0 ? 'Selisih' : (diff > 0 ? 'Selisih (lebih)' : 'Selisih (kurang)')"></span>
+            <b x-text="(diff > 0 ? '+' : diff < 0 ? '−' : '') + HM.rp(Math.abs(diff))"></b>
+          </div>
+        </div>
+        <div class="field" style="margin-top:14px">
+          <label for="cnote">Catatan <span class="muted" x-text="diff !== 0 ? '(wajib jika ada selisih)' : '(opsional)'"></span></label>
+          <textarea class="input" id="cnote" name="note" maxlength="255" rows="2" :required="diff !== 0" placeholder="Mis. kembalian kurang Rp 500"></textarea>
+        </div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit"><%- icon('lock', 'sm') %> Tutup shift &amp; cetak laporan</button>
+      </div>
+    </div>
+  </div>
+</form>
+
+<div class="card" style="margin-top:16px">
+  <div class="card-head"><div><h2>Transaksi shift ini</h2><div class="sub"><%= sh.sales.length %> transaksi</div></div></div>
+  <%- include('_sales', { sales: sh.sales }) %>
+</div>

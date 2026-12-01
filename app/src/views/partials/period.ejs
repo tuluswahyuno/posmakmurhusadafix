@@ -1,0 +1,21 @@
+<%
+  const presets = [['today', 'Hari ini'], ['yesterday', 'Kemarin'], ['week', 'Minggu ini'], ['month', 'Bulan ini'], ['lastmonth', 'Bulan lalu'], ['year', 'Tahun ini']];
+  const base = locals.baseUrl || path;
+  const extra = locals.extraParams || {};
+  const qs = (o) => new URLSearchParams({ ...extra, ...o }).toString();
+%>
+<div class="period-bar">
+  <div class="seg">
+    <% presets.forEach(([k, l]) => { %>
+      <a href="<%= base %>?<%= qs({ preset: k }) %>" class="<%= period.preset === k ? 'on' : '' %>"><%= l %></a>
+    <% }) %>
+  </div>
+  <form method="get" action="<%= base %>" class="actions" style="gap:6px">
+    <% Object.entries(extra).forEach(([k, v]) => { %><input type="hidden" name="<%= k %>" value="<%= v %>"><% }) %>
+    <input type="hidden" name="preset" value="custom">
+    <input class="input input-sm" type="date" name="from" value="<%= period.from %>" aria-label="Dari tanggal">
+    <span class="muted">–</span>
+    <input class="input input-sm" type="date" name="to" value="<%= period.to %>" aria-label="Sampai tanggal">
+    <button class="btn btn-sm" type="submit"><%- icon('calendar', 'sm') %> Terapkan</button>
+  </form>
+</div>

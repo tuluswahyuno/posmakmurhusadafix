@@ -1,0 +1,38 @@
+<div class="page-head">
+  <div>
+    <div class="crumb"><a href="/purchases">Pembelian</a> <%- icon('chevron-right', 'sm') %> Detail</div>
+    <h1><%= pur.purchase_no %> <span class="badge <%= pur.status === 'BATAL' ? 'red' : 'green' %>" style="vertical-align:middle"><%= pur.status === 'BATAL' ? 'Dibatalkan' : 'Selesai' %></span></h1>
+    <div class="sub"><%= fmt.longDate(pur.purchase_date) %> · <%= pur.supplier_name || 'Tanpa supplier' %><%= pur.supplier_invoice ? ' · Faktur ' + pur.supplier_invoice : '' %> · Dicatat <%= pur.user_name %></div>
+  </div>
+  <div class="actions"><a class="btn" href="/pdf/purchase/<%= pur.id %>" target="_blank"><%- icon('file-down', 'sm') %> Bukti penerimaan PDF</a><a class="btn btn-primary" href="/purchases/new"><%- icon('plus', 'sm') %> Pembelian baru</a></div>
+</div>
+<%- include('../partials/print-head', { docTitle: 'Bukti Penerimaan Barang', docSub: pur.purchase_no + (pur.status === 'BATAL' ? ' — DIBATALKAN' : ''),
+  meta: [['Tanggal', fmt.longDate(pur.purchase_date)], ['Supplier', pur.supplier_name || '-'], ['No. faktur', pur.supplier_invoice || '-'], ['Jumlah item', String(pur.items.length)], ['Dicatat oleh', pur.user_name]] }) %>
+<% if (pur.status === 'BATAL') { %><div class="alert error"><%- icon('ban') %><span>Dibatalkan oleh <b><%= pur.cancelled_by_name %></b> pada <%= fmt.datetime(pur.cancelled_at) %>. Alasan: <%= pur.cancel_reason %></span></div><% } %>
+<% if (pur.notes) { %><div class="alert info"><%- icon('info') %><span><%= pur.notes %></span></div><% } %>
+<div class="card">
+  <table class="table">
+    <thead><tr><th>Kode</th><th>Barang</th><th class="r">Jumlah</th><th class="r">Harga beli</th><th class="r">Subtotal</th></tr></thead>
+    <tbody>
+    <% pur.items.forEach((it) => { %>
+      <tr><td class="mono muted"><%= it.sku %></td><td class="strong"><a href="/products/<%= it.product_id %>" style="color:inherit"><%= it.name %></a></td>
+        <td class="r"><%= fmt.num(it.qty) %> <%= it.unit %></td><td class="r"><%= fmt.rupiah(it.cost_price) %></td><td class="r strong"><%= fmt.rupiah(it.subtotal) %></td></tr>
+    <% }) %>
+    </tbody>
+    <tfoot><tr><td colspan="4">Total</td><td class="r"><%= fmt.rupiah(pur.total) %></td></tr></tfoot>
+  </table>
+</div>
+<%- include('../partials/print-foot', { signs: [['Diserahkan (supplier)', ''], ['Diterima oleh', ''], ['Dicatat oleh', pur.user_name]], note: pur.notes ? 'Catatan: ' + pur.notes : '' }) %>
+<% if (pur.status === 'SELESAI') { %>
+  <div class="card no-print" style="margin-top:16px;max-width:560px" x-data="{ open: false }">
+    <div class="card-head"><div><h2>Batalkan pembelian</h2><div class="sub">Stok dikurangi kembali dan HPP dihitung mundur. Hanya bisa jika stok masih cukup.</div></div></div>
+    <div class="card-body">
+      <button class="btn btn-danger" x-show="!open" @click="open = true"><%- icon('ban', 'sm') %> Batalkan</button>
+      <form method="post" action="/purchases/<%= pur.id %>/cancel" x-show="open" x-cloak data-confirm="Pembelian <%= pur.purchase_no %> senilai <%= fmt.rupiah(pur.total) %> akan dibatalkan. Stok dikurangi kembali dan HPP dihitung ulang." data-confirm-title="Batalkan pembelian?" data-confirm-tone="danger" data-confirm-ok="Ya, batalkan">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="field"><label for="reason">Alasan</label><textarea class="input" id="reason" name="reason" required minlength="3" maxlength="255"></textarea></div>
+        <div class="actions"><button class="btn btn-danger" type="submit">Batalkan pembelian</button><button type="button" class="btn" @click="open = false">Tidak jadi</button></div>
+      </form>
+    </div>
+  </div>
+<% } %>

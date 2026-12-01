@@ -1,0 +1,36 @@
+<%
+  /* Penghitung pecahan. Harus berada di dalam elemen x-data="cashCounter(...)".
+     Field form: counts[<pecahan>], other. Parameter: denoms, showTarget (bool), targetLabel */
+%>
+<div class="counter">
+  <div class="counter-head">
+    <span>Pecahan</span><span class="c">Jumlah</span><span class="r">Subtotal</span>
+  </div>
+  <% denoms.forEach((d) => { %>
+    <div class="counter-row" :class="{ on: n(<%= d.value %>) > 0 }">
+      <span class="den"><span class="den-chip <%= d.value >= 1000 && d.kind !== 'koin' ? 'note' : 'coin' %>">Rp <%= d.label %></span></span>
+      <span class="qty">
+        <button type="button" tabindex="-1" @click="step(<%= d.value %>, -1)" aria-label="Kurangi"><%- icon('minus', 'sm') %></button>
+        <input name="counts[<%= d.value %>]" x-model="counts[<%= d.value %>]" inputmode="numeric" placeholder="0" autocomplete="off"
+               @focus="$event.target.select()" @keydown.enter.prevent="$el.closest('.counter-row').nextElementSibling?.querySelector('input')?.focus()">
+        <button type="button" tabindex="-1" @click="step(<%= d.value %>, 1)" aria-label="Tambah"><%- icon('plus', 'sm') %></button>
+      </span>
+      <span class="r sub" x-text="sub(<%= d.value %>) ? HM.rp(sub(<%= d.value %>)) : '—'"></span>
+    </div>
+  <% }) %>
+  <div class="counter-row other">
+    <span class="den">Lainnya <span class="xs muted">(uang rusak/receh lain)</span></span>
+    <span><input class="input input-sm money-input r" name="other" x-model="other" inputmode="numeric" placeholder="0" autocomplete="off"></span>
+    <span class="r sub" x-text="HM.parse(other) ? HM.rp(HM.parse(other)) : '—'"></span>
+  </div>
+  <div class="counter-total">
+    <span>Total uang dihitung</span>
+    <span class="r" x-text="HM.rp(total)"></span>
+  </div>
+  <% if (locals.showTarget) { %>
+    <div class="counter-diff" :class="diff === 0 ? 'ok' : (diff > 0 ? 'over' : 'under')" x-show="filled">
+      <span x-text="diff === 0 ? 'Cocok dengan sistem' : (diff > 0 ? 'Lebih dari seharusnya' : 'Kurang dari seharusnya')"></span>
+      <span class="r" x-text="(diff > 0 ? '+' : diff < 0 ? '−' : '') + HM.rp(Math.abs(diff))"></span>
+    </div>
+  <% } %>
+</div>

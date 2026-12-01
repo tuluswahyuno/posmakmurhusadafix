@@ -1,0 +1,45 @@
+<div class="page-head">
+  <div><h1>Data Barang</h1><div class="sub"><%= rows.length %> barang terdaftar · <%= rows.filter((r) => !r.is_active).length %> nonaktif</div></div>
+  <div class="actions">
+    <a class="btn" href="/prices"><%- icon('tag', 'sm') %> Atur Harga</a>
+    <a class="btn btn-primary" href="/products/new"><%- icon('plus', 'sm') %> Tambah Barang</a>
+  </div>
+</div>
+<div class="card" x-data="{ q: '', cat: '', status: 'aktif', bc: '',
+  show(el) { const d = el.dataset; return (!this.q || d.s.includes(this.q.trim().toLowerCase())) && (!this.cat || d.cat === this.cat) && (!this.status || d.st === this.status) && (!this.bc || d.bc === '0'); },
+  get count() { this.q; this.cat; this.status; this.bc; return [...document.querySelectorAll('#tblProducts tbody tr')].filter((el) => this.show(el)).length; } }">
+  <div class="toolbar">
+    <div class="input-group grow"><%- icon('search', 'sm') %><input class="input" x-model="q" placeholder="Cari nama, kode, atau barcode…" autofocus></div>
+    <select class="select" style="width:auto" x-model="cat">
+      <option value="">Semua kategori</option>
+      <% categories.forEach((c) => { %><option><%= c.name %></option><% }) %>
+    </select>
+    <select class="select" style="width:auto" x-model="status">
+      <option value="aktif">Aktif</option><option value="nonaktif">Nonaktif</option><option value="">Semua status</option>
+    </select>
+    <select class="select" style="width:auto" x-model="bc">
+      <option value="">Semua barcode</option><option value="none">Belum ada barcode</option>
+    </select>
+    <span class="muted small"><span x-text="count"></span> tampil</span>
+  </div>
+  <div class="table-wrap scroll-y" style="max-height:calc(100vh - 250px)">
+    <table class="table" id="tblProducts">
+      <thead><tr><th>Kode</th><th>Nama Barang</th><th>Kategori</th><th>Barcode</th><th class="r">HPP</th><th class="r">Harga Jual</th><th class="r">Margin</th><th class="r">Stok</th><th></th></tr></thead>
+      <tbody>
+      <% rows.forEach((p) => { const m = p.sell_price - p.cost_price; const mp = p.sell_price ? m / p.sell_price * 100 : 0; %>
+        <tr x-show="show($el)" data-s="<%= (p.sku + ' ' + p.name + ' ' + (p.barcodes || '')).toLowerCase() %>" data-cat="<%= p.category %>" data-st="<%= p.is_active ? 'aktif' : 'nonaktif' %>" data-bc="<%= p.barcodes ? '1' : '0' %>">
+          <td class="mono muted"><%= p.sku %></td>
+          <td><a href="/products/<%= p.id %>" class="strong" style="color:inherit"><%= p.name %></a><% if (!p.is_active) { %> <span class="badge">Nonaktif</span><% } %></td>
+          <td><%= p.category %></td>
+          <td class="mono xs"><%= p.barcodes || '' %><% if (!p.barcodes) { %><span class="muted">—</span><% } %></td>
+          <td class="r"><%= fmt.rupiah(p.cost_price) %></td>
+          <td class="r strong"><%= fmt.rupiah(p.sell_price) %></td>
+          <td class="r <%= m <= 0 ? 'neg' : '' %>"><%= fmt.num2(mp) %>%</td>
+          <td class="r"><span class="badge <%= p.stock <= 0 ? 'red' : p.stock <= p.min_stock ? 'amber' : '' %>"><%= fmt.num(p.stock) %> <%= p.unit %></span></td>
+          <td class="actions-cell"><a class="btn btn-sm btn-ghost" href="/products/<%= p.id %>/edit" title="Ubah"><%- icon('pencil', 'sm') %></a></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>

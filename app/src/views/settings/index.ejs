@@ -1,0 +1,61 @@
+<div class="page-head">
+  <div><h1>Pengaturan</h1><div class="sub">Identitas toko, struk, voucher, dan backup.</div></div>
+</div>
+<form method="post" action="/settings">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="grid g2">
+    <div class="card">
+      <div class="card-head"><h2>Toko & struk</h2></div>
+      <div class="card-body">
+        <div class="field"><label for="sn">Nama toko</label><input class="input" id="sn" name="store_name" value="<%= cfg.store_name %>" required maxlength="60"></div>
+        <div class="field"><label for="sa">Alamat</label><input class="input" id="sa" name="store_address" value="<%= cfg.store_address %>" maxlength="150"></div>
+        <div class="field"><label for="sp">Telepon <span class="muted">(opsional)</span></label><input class="input" id="sp" name="store_phone" value="<%= cfg.store_phone %>" maxlength="30"></div>
+        <div class="field"><label for="rf">Teks bawah struk</label><input class="input" id="rf" name="receipt_footer" value="<%= cfg.receipt_footer %>" maxlength="150"></div>
+        <div class="field"><label>Lebar kertas printer thermal</label>
+          <div class="seg">
+            <label class="<%= cfg.paper_width === '58' ? 'on' : '' %>"><input type="radio" name="paper_width" value="58" class="sr-only" <%= cfg.paper_width === '58' ? 'checked' : '' %> onchange="this.closest('.seg').querySelectorAll('label').forEach(l=>l.classList.toggle('on', l.contains(this)))"> 58 mm</label>
+            <label class="<%= cfg.paper_width === '80' ? 'on' : '' %>"><input type="radio" name="paper_width" value="80" class="sr-only" <%= cfg.paper_width === '80' ? 'checked' : '' %> onchange="this.closest('.seg').querySelectorAll('label').forEach(l=>l.classList.toggle('on', l.contains(this)))"> 80 mm</label>
+          </div>
+          <div class="hint">Agar struk langsung tercetak tanpa jendela dialog, gunakan shortcut Chrome khusus kasir (mode kiosk). Langkahnya ada di panduan README.</div></div>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="card">
+        <div class="card-head"><h2>Voucher anggota</h2></div>
+        <div class="card-body">
+          <div class="form-grid">
+            <div class="field"><label for="vv">Nominal per bulan</label><input class="input money-input r" id="vv" name="voucher_value" value="<%= fmt.num(cfg.voucher_value) %>" required inputmode="numeric"><div class="hint">Berlaku untuk voucher yang terbit setelah diubah.</div></div>
+            <div class="field"><label for="vs">Mulai periode</label><input class="input" type="month" id="vs" name="voucher_start_period" value="<%= cfg.voucher_start_period %>" required></div>
+            <div class="field full"><label for="ved">Boleh diterbitkan lebih awal</label>
+              <div style="display:flex;align-items:center;gap:10px"><input class="input" type="number" id="ved" name="voucher_early_days" min="0" max="10" value="<%= cfg.voucher_early_days %>" style="width:90px"> <span class="small muted">hari sebelum tanggal 1</span></div>
+              <div class="hint">Mis. 3 = voucher Desember sudah bisa diterbitkan mulai 28 November. Voucher tetap baru bisa dipakai mulai tanggal 1.</div></div>
+          </div>
+          <label class="check"><input type="checkbox" name="voucher_allow_forfeit" value="1" <%= cfg.voucher_allow_forfeit === '1' ? 'checked' : '' %>> Izinkan voucher dipakai walau belanja kurang dari nilai voucher (sisa hangus)</label>
+          <div class="hint">Default <b>mati</b>: voucher hanya bisa dipakai jika total belanja ≥ nilai voucher, kelebihannya dibayar tunai/QRIS. Tidak ada voucher yang hangus.</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Stok</h2></div>
+        <div class="card-body">
+          <label class="check"><input type="checkbox" name="allow_negative_stock" value="1" <%= cfg.allow_negative_stock === '1' ? 'checked' : '' %>> Izinkan penjualan melebihi stok (stok minus)</label>
+          <div class="hint">Sebaiknya tetap nonaktif agar stok selalu akurat.</div>
+        </div>
+      </div>
+      <button class="btn btn-primary" type="submit"><%- icon('save', 'sm') %> Simpan pengaturan</button>
+    </div>
+  </div>
+</form>
+
+<div class="card" style="margin-top:16px">
+  <div class="card-head">
+    <div><h2>Backup database</h2><div class="sub">Otomatis setiap hari pukul 22.00, menyimpan <%= backups.length %> file terakhir di folder <span class="mono">app/backups</span>.</div></div>
+    <form method="post" action="/settings/backup"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn" type="submit"><%- icon('database', 'sm') %> Backup sekarang</button></form>
+  </div>
+  <table class="table compact">
+    <thead><tr><th>File</th><th class="r">Ukuran</th></tr></thead>
+    <tbody>
+    <% backups.slice(0, 10).forEach((b) => { %><tr><td class="mono small"><%= b.name %></td><td class="r small"><%= fmt.num2(b.size / 1024) %> KB</td></tr><% }) %>
+    </tbody>
+  </table>
+  <% if (!backups.length) { %><div class="empty">Belum ada backup.</div><% } %>
+</div>

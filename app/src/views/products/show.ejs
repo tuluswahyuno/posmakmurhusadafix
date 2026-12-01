@@ -1,0 +1,73 @@
+<%
+  const p = product; const m = p.sell_price - p.cost_price;
+  const typeLabel = { AWAL: ['Stok awal', ''], JUAL: ['Penjualan', 'blue'], BELI: ['Pembelian', 'green'], PENYESUAIAN: ['Penyesuaian', 'amber'], OPNAME: ['Stok opname', 'amber'], VOID: ['Void jual', 'red'], BATAL_BELI: ['Batal beli', 'red'] };
+%>
+<div class="page-head">
+  <div>
+    <div class="crumb"><a href="/products">Data Barang</a> <%- icon('chevron-right', 'sm') %> <span class="mono"><%= p.sku %></span></div>
+    <h1><%= p.name %> <% if (!p.is_active) { %><span class="badge" style="vertical-align:middle">Nonaktif</span><% } %></h1>
+    <div class="sub"><%= p.category %> · <%= p.unit %> · Barcode: <%= barcodes.length ? barcodes.map((b) => b.barcode).join(', ') : 'belum ada' %></div>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/pdf/product/<%= p.id %>" target="_blank"><%- icon('file-down', 'sm') %> Kartu stok PDF</a>
+    <a class="btn" href="/stock/adjust?product=<%= p.id %>"><%- icon('pencil', 'sm') %> Sesuaikan stok</a>
+    <a class="btn btn-primary" href="/products/<%= p.id %>/edit"><%- icon('pencil', 'sm') %> Ubah barang</a>
+  </div>
+</div>
+
+<%- include('../partials/print-head', { docTitle: 'Kartu Stok', docSub: p.sku + ' · ' + p.name,
+  meta: [['Kategori / satuan', p.category + ' / ' + p.unit], ['Stok saat ini', fmt.num(p.stock)], ['Harga jual', fmt.rupiah(p.sell_price)], ['HPP', fmt.rupiah(p.cost_price)]] }) %>
+<div class="grid g4 no-print" style="margin-bottom:16px">
+  <div class="card stat"><div class="stat-label">Stok saat ini</div><div class="stat-value <%= p.stock <= 0 ? 'neg' : '' %>"><%= fmt.num(p.stock) %> <span class="small muted" style="font-weight:500"><%= p.unit %></span></div><div class="stat-foot">Minimum <%= p.min_stock %></div></div>
+  <div class="card stat"><div class="stat-label">Harga jual</div><div class="stat-value"><%= fmt.rupiah(p.sell_price) %></div></div>
+  <div class="card stat"><div class="stat-label">HPP (rata-rata)</div><div class="stat-value"><%= fmt.rupiah(p.cost_price) %></div><% if (p.cost_price % 1) { %><div class="stat-foot">Tepatnya Rp <%= fmt.num2(p.cost_price) %></div><% } %></div>
+  <div class="card stat"><div class="stat-label">Margin</div><div class="stat-value <%= m <= 0 ? 'neg' : '' %>"><%= fmt.rupiah(m) %></div><div class="stat-foot"><%= fmt.num2(p.sell_price ? m / p.sell_price * 100 : 0) %>% dari harga jual</div></div>
+</div>
+
+<div class="grid g-main">
+  <div class="card">
+    <div class="card-head"><div><h2>Kartu stok</h2><div class="sub">300 mutasi terakhir</div></div></div>
+    <div class="table-wrap scroll-y">
+      <table class="table compact">
+        <thead><tr><th>Waktu</th><th>Jenis</th><th>Referensi</th><th class="r">Masuk</th><th class="r">Keluar</th><th class="r">Saldo</th><th>Oleh</th></tr></thead>
+        <tbody>
+        <% movements.forEach((mv) => { const [lbl, cls] = typeLabel[mv.type]; %>
+          <tr>
+            <td class="nowrap"><%= fmt.datetime(mv.created_at) %></td>
+            <td><span class="badge <%= cls %>"><%= lbl %></span><% if (mv.note) { %><div class="xs muted"><%= mv.note %></div><% } %></td>
+            <td class="mono xs"><%= mv.ref_no || '' %></td>
+            <td class="r up"><%= mv.qty_in ? '+' + fmt.num(mv.qty_in) : '' %></td>
+            <td class="r neg"><%= mv.qty_out ? '−' + fmt.num(mv.qty_out) : '' %></td>
+            <td class="r strong"><%= fmt.num(mv.balance_after) %></td>
+            <td class="small"><%= mv.user_name || 'Sistem' %></td>
+          </tr>
+        <% }) %>
+        </tbody>
+      </table>
+      <% if (!movements.length) { %><div class="empty">Belum ada mutasi stok.</div><% } %>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Riwayat harga</h2></div>
+    <% if (!prices.length) { %><div class="empty">Belum ada perubahan harga.</div><% } %>
+    <% prices.forEach((h) => { %>
+      <div class="list-row" style="align-items:flex-start">
+        <span class="badge <%= h.field === 'SELL' ? 'green' : 'blue' %>"><%= h.field === 'SELL' ? 'Jual' : 'HPP' %></span>
+        <div style="flex:1">
+          <div class="small"><span class="muted"><%= fmt.rupiah(h.old_value) %></span> → <b><%= fmt.rupiah(h.new_value) %></b></div>
+          <div class="xs muted"><%= fmt.datetime(h.created_at) %> · <%= h.user_name || 'Sistem' %><%= h.reason ? ' · ' + h.reason : '' %></div>
+        </div>
+      </div>
+    <% }) %>
+    <% if (!movements.some((m) => m.type !== 'AWAL')) { %>
+      <div class="card-foot">
+        <form method="post" action="/products/<%= p.id %>/delete" data-confirm="<%= p.name %> akan dihapus permanen." data-confirm-title="Hapus barang?" data-confirm-tone="danger" data-confirm-ok="Ya, hapus">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-sm btn-danger" type="submit"><%- icon('trash-2', 'sm') %> Hapus barang</button>
+          <span class="xs muted">Hanya bisa selama belum ada transaksi.</span>
+        </form>
+      </div>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/print-foot', {}) %>

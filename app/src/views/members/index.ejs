@@ -1,0 +1,34 @@
+<% const active = rows.filter((r) => r.is_active).length; %>
+<div class="page-head">
+  <div><h1>Data Anggota</h1><div class="sub"><%= rows.length %> anggota · <%= active %> aktif · voucher <%= fmt.rupiah(store.voucher_value) %>/bulan</div></div>
+  <div class="actions"><a class="btn" href="/vouchers"><%- icon('ticket', 'sm') %> Voucher</a><a class="btn btn-primary" href="/members/new"><%- icon('user-plus', 'sm') %> Tambah Anggota</a></div>
+</div>
+<div class="card" x-data="{ q: '', st: 'aktif', show(el) { const d = el.dataset; return (!this.q || d.s.includes(this.q.trim().toLowerCase())) && (!this.st || d.st === this.st); } }">
+  <div class="toolbar">
+    <div class="input-group grow"><%- icon('search', 'sm') %><input class="input" x-model="q" placeholder="Cari nama atau no. anggota…" autofocus></div>
+    <div class="seg">
+      <button type="button" :class="{ on: st === 'aktif' }" @click="st = 'aktif'">Aktif</button>
+      <button type="button" :class="{ on: st === 'nonaktif' }" @click="st = 'nonaktif'">Nonaktif</button>
+      <button type="button" :class="{ on: st === '' }" @click="st = ''">Semua</button>
+    </div>
+  </div>
+  <div class="table-wrap scroll-y" style="max-height:calc(100vh - 230px)">
+    <table class="table">
+      <thead><tr><th class="r">No.</th><th>Nama</th><th>Status kepegawaian</th><th>Bergabung</th><th class="r">Voucher aktif</th><th class="r">Nilai</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      <% rows.forEach((m) => { %>
+        <tr x-show="show($el)" data-s="<%= (m.member_no + ' ' + m.name).toLowerCase() %>" data-st="<%= m.is_active ? 'aktif' : 'nonaktif' %>" class="row-link" onclick="if (!event.target.closest('a')) location.href='/members/<%= m.id %>'">
+          <td class="r mono"><%= m.member_no %></td>
+          <td><a href="/members/<%= m.id %>" class="strong" style="color:inherit"><%= m.name %></a></td>
+          <td><%= m.employment_status || '—' %></td>
+          <td class="small"><%= fmt.date(m.joined_at) %></td>
+          <td class="r"><% if (m.vouchers_active) { %><span class="badge gold"><%- icon('ticket', 'sm') %> <%= m.vouchers_active %></span><% } else { %><span class="muted">0</span><% } %></td>
+          <td class="r"><%= fmt.rupiah(m.vouchers_value) %></td>
+          <td><span class="badge <%= m.is_active ? 'green' : '' %>"><%= m.is_active ? 'Aktif' : 'Nonaktif' %></span></td>
+          <td class="actions-cell"><a class="btn btn-sm btn-ghost" href="/members/<%= m.id %>/edit" title="Ubah"><%- icon('pencil', 'sm') %></a></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>

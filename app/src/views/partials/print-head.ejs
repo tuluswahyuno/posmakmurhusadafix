@@ -1,0 +1,27 @@
+<%
+  /* Kop dokumen cetak. Parameter: docTitle, docSub (opsional), meta: [[label, nilai], ...] (opsional) */
+  const _meta = locals.meta || [];
+%>
+<div class="print-only print-head">
+  <div class="ph-top">
+    <div class="ph-brand">
+      <div class="ph-mark">HM</div>
+      <div>
+        <div class="ph-store"><%= store.store_name %></div>
+        <div class="ph-org">Koperasi Makmur Husada</div>
+        <div class="ph-addr"><%= store.store_address %><%= store.store_phone ? ' · Telp. ' + store.store_phone : '' %></div>
+      </div>
+    </div>
+    <div class="ph-doc">
+      <div class="ph-title"><%= docTitle %></div>
+      <% if (locals.docSub) { %><div class="ph-sub"><%= docSub %></div><% } %>
+    </div>
+  </div>
+  <% if (_meta.length) { %>
+    <table class="ph-meta">
+      <tr>
+        <% _meta.forEach(([l, v]) => { %><td><span><%= l %></span><b><%= v %></b></td><% }) %>
+      </tr>
+    </table>
+  <% } %>
+</div>

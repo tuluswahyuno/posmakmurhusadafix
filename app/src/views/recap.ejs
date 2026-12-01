@@ -1,0 +1,71 @@
+<%
+  const t = { trx: 0, tunai: 0, qris: 0, voucher: 0, total: 0, ...totals };
+  const payLabel = { TUNAI: 'Tunai', QRIS: 'QRIS/Transfer', NONE: 'Voucher' };
+  const isToday = date === today;
+%>
+<div class="page-head">
+  <div>
+    <h1>Rekap Saya</h1>
+    <div class="sub">Ringkasan setoran Anda · <%= fmt.longDate(date) %><%= isToday ? ' (hari ini)' : '' %></div>
+  </div>
+  <div class="actions">
+    <form method="get" action="/rekap-saya" class="actions" style="gap:6px">
+      <input class="input input-sm" type="date" name="date" value="<%= date %>" max="<%= today %>" onchange="this.form.submit()" aria-label="Tanggal">
+    </form>
+    <a class="btn btn-primary" href="/pdf/rekap?date=<%= date %>" target="_blank"><%- icon('file-down', 'sm') %> Rekap PDF</a>
+  </div>
+</div>
+
+<div class="alert info no-print"><%- icon('info') %><span><b>Fungsi halaman ini:</b> di akhir shift, serahkan uang <b>tunai</b> sebesar angka <b>"Tunai wajib setor"</b> (ditambah modal kembalian awal jika ada) ke admin/bendahara. QRIS dan voucher tidak ada di laci karena dananya masuk rekening atau ditagihkan ke koperasi. Cetak bukti setoran untuk ditandatangani kedua pihak.</span></div>
+
+<%- include('partials/print-head', { docTitle: 'Bukti Setoran Kasir', docSub: fmt.longDate(date),
+  meta: [['Kasir', user.name], ['Username', '@' + user.username], ['Jumlah transaksi', fmt.num(t.trx)], ['Tanggal', fmt.date(date)]] }) %>
+
+<div class="grid g4">
+  <div class="card stat setor">
+    <div class="stat-label"><span class="stat-icon"><%- icon('banknote', 'sm') %></span> Tunai wajib setor</div>
+    <div class="stat-value"><%= fmt.rupiah(t.tunai) %></div>
+    <div class="stat-foot">Uang yang ada di laci</div>
+  </div>
+  <div class="card stat"><div class="stat-label"><span class="stat-icon blue"><%- icon('qr-code', 'sm') %></span> QRIS / Transfer</div><div class="stat-value"><%= fmt.rupiah(t.qris) %></div><div class="stat-foot">Masuk ke rekening</div></div>
+  <div class="card stat"><div class="stat-label"><span class="stat-icon gold"><%- icon('ticket', 'sm') %></span> Voucher anggota</div><div class="stat-value"><%= fmt.rupiah(t.voucher) %></div><div class="stat-foot">Ditagihkan ke koperasi</div></div>
+  <div class="card stat"><div class="stat-label"><span class="stat-icon"><%- icon('receipt', 'sm') %></span> Total penjualan</div><div class="stat-value"><%= fmt.rupiah(t.total) %></div><div class="stat-foot"><%= fmt.num(t.trx) %> transaksi<%= voids.length ? ' · ' + voids.length + ' void' : '' %></div></div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <div class="card-head"><div><h2>Daftar transaksi</h2><div class="sub">Transaksi void dicoret dan tidak dihitung</div></div></div>
+  <div class="table-wrap">
+    <table class="table compact">
+      <thead><tr><th>No.</th><th>Jam</th><th>No. Transaksi</th><th>Anggota</th><th class="r">Item</th><th>Metode</th><th class="r">Voucher</th><th class="r">Tunai/QRIS</th><th class="r">Total</th></tr></thead>
+      <tbody>
+      <% rows.forEach((s, i) => { const v = s.status === 'VOID'; %>
+        <tr style="<%= v ? 'text-decoration:line-through;color:var(--ink-3)' : '' %>">
+          <td><%= i + 1 %></td>
+          <td><%= fmt.time(s.created_at) %></td>
+          <td class="mono"><a href="/sales/<%= s.id %>"><%= s.invoice_no %></a><% if (v) { %> <span class="badge red">Void</span><% } %></td>
+          <td><%= s.member_name || '—' %></td>
+          <td class="r"><%= fmt.num(s.items) %></td>
+          <td><%= payLabel[s.pay_method] %><%= s.voucher_count && s.pay_method !== 'NONE' ? ' + voucher' : '' %></td>
+          <td class="r"><%= s.voucher_applied ? fmt.rupiah(s.voucher_applied) : '—' %></td>
+          <td class="r"><%= s.amount_due ? fmt.rupiah(s.amount_due) : '—' %></td>
+          <td class="r strong"><%= fmt.rupiah(s.subtotal) %></td>
+        </tr>
+      <% }) %>
+      </tbody>
+      <% if (rows.length) { %>
+        <tfoot><tr><td colspan="6">Total (tanpa void)</td><td class="r"><%= fmt.rupiah(t.voucher) %></td><td class="r"><%= fmt.rupiah(t.tunai + t.qris) %></td><td class="r"><%= fmt.rupiah(t.total) %></td></tr></tfoot>
+      <% } %>
+    </table>
+    <% if (!rows.length) { %><div class="empty"><%- icon('receipt') %><div>Belum ada transaksi pada tanggal ini.</div></div><% } %>
+  </div>
+</div>
+
+<div class="print-only setor-box">
+  <table>
+    <tr><td>Tunai wajib setor (sistem)</td><td><%= fmt.rupiah(t.tunai) %></td></tr>
+    <tr><td>Modal kembalian awal</td><td>Rp ..............................</td></tr>
+    <tr><td>Uang fisik diserahkan</td><td>Rp ..............................</td></tr>
+    <tr><td>Selisih</td><td>Rp ..............................</td></tr>
+  </table>
+</div>
+<%- include('partials/print-foot', { signs: [['Kasir', user.name], ['Diterima oleh', '']], note: 'QRIS/Transfer dan voucher tidak termasuk uang setoran tunai. Transaksi void tidak dihitung.' }) %>

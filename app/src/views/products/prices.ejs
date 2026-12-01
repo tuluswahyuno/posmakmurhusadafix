@@ -1,0 +1,105 @@
+<div class="page-head">
+  <div><h1>Atur Harga</h1><div class="sub">Ubah harga jual dan HPP sekaligus. Perubahan tidak memengaruhi transaksi yang sudah terjadi.</div></div>
+</div>
+<script>
+  window.priceApp = function (rows) {
+    return {
+      rows: rows.map((r) => ({ ...r, sell0: r.sell, cost0: r.cost, sellIn: HM.num(r.sell), costIn: HM.num(Math.round(r.cost)) })),
+      q: '', onlyChanged: false, onlyLow: false, reason: '', saving: false, pct: '',
+      get changed() { return this.rows.filter((r) => this.isChanged(r)); },
+      isChanged(r) { return HM.parse(r.sellIn) !== r.sell0 || HM.parse(r.costIn) !== Math.round(r.cost0); },
+      visible(r) {
+        const q = this.q.trim().toLowerCase();
+        if (q && !(r.name.toLowerCase().includes(q) || r.sku.toLowerCase().includes(q))) return false;
+        if (this.onlyChanged && !this.isChanged(r)) return false;
+        if (this.onlyLow && this.margin(r) > 10) return false;
+        return true;
+      },
+      margin(r) { const s = HM.parse(r.sellIn) || 0; const c = HM.parse(r.costIn) || 0; return s ? (s - c) / s * 100 : 0; },
+      applyPct() {
+        const p = Number(String(this.pct).replace(',', '.'));
+        if (!(p > 0 && p < 95)) { HM.toast('Isi margin 1–94%.', 'error'); return; }
+        let n = 0;
+        this.rows.filter((r) => this.visible(r)).forEach((r) => {
+          const c = HM.parse(r.costIn) || 0; if (!c) return;
+          const s = Math.ceil(c / (1 - p / 100) / 100) * 100; // dibulatkan ke atas Rp100
+          r.sellIn = HM.num(s); n++;
+        });
+        HM.toast(`${n} harga jual dihitung ulang (belum disimpan).`, 'info');
+      },
+      reset() { this.rows.forEach((r) => { r.sellIn = HM.num(r.sell0); r.costIn = HM.num(Math.round(r.cost0)); }); },
+      async save() {
+        const ch = this.changed;
+        if (!ch.length) return;
+        for (const r of ch) { if (!(HM.parse(r.sellIn) > 0)) { HM.toast(`Harga jual ${r.name} tidak valid.`, 'error'); return; } }
+        const low = ch.filter((r) => HM.parse(r.sellIn) <= HM.parse(r.costIn));
+        if (low.length && !(await HM.confirm({ title: 'Harga jual di bawah modal', message: `${low.length} barang memiliki harga jual sama atau lebih rendah dari harga beli. Tetap simpan?`, tone: 'warn', confirmText: 'Tetap simpan' }))) return;
+        this.saving = true;
+        try {
+          const payload = ch.map((r) => {
+            const o = { id: r.id };
+            if (HM.parse(r.sellIn) !== r.sell0) o.sellPrice = HM.parse(r.sellIn);
+            if (HM.parse(r.costIn) !== Math.round(r.cost0)) o.costPrice = HM.parse(r.costIn);
+            return o;
+          });
+          const res = await HM.api('/api/prices', { method: 'POST', body: { rows: payload, reason: this.reason } });
+          HM.toast(`${res.changed} barang diperbarui.`);
+          setTimeout(() => location.reload(), 700);
+        } catch (e) { HM.toast(e.message, 'error'); } finally { this.saving = false; }
+      },
+    };
+  };
+</script>
+<div x-data="priceApp(<%= JSON.stringify(rows.map((r) => ({ id: r.id, sku: r.sku, name: r.name, category: r.category, stock: r.stock, sell: Number(r.sell_price), cost: Number(r.cost_price) }))) %>)">
+  <div class="card">
+    <div class="toolbar">
+      <div class="input-group grow"><%- icon('search', 'sm') %><input class="input" x-model="q" placeholder="Cari barang…"></div>
+      <label class="check small"><input type="checkbox" x-model="onlyChanged"> Hanya yang diubah</label>
+      <label class="check small"><input type="checkbox" x-model="onlyLow"> Margin ≤ 10%</label>
+      <div class="actions" style="gap:6px">
+        <input class="input input-sm" style="width:80px" x-model="pct" placeholder="Margin %" aria-label="Margin persen">
+        <button class="btn btn-sm" @click="applyPct()" title="Hitung harga jual dari HPP untuk barang yang tampil">Terapkan margin</button>
+      </div>
+    </div>
+    <div class="table-wrap scroll-y" style="max-height:calc(100vh - 300px)">
+      <table class="table compact">
+        <thead><tr><th>Kode</th><th>Barang</th><th class="r">Stok</th><th class="r" style="width:150px">HPP</th><th class="r" style="width:150px">Harga Jual</th><th class="r">Margin</th></tr></thead>
+        <tbody>
+          <template x-for="r in rows" :key="r.id">
+            <tr x-show="visible(r)" :style="isChanged(r) ? 'background:#fffbea' : ''">
+              <td class="mono muted xs" x-text="r.sku"></td>
+              <td><div class="strong" x-text="r.name"></div><div class="xs muted" x-text="r.category"></div></td>
+              <td class="r" x-text="r.stock"></td>
+              <td><input class="input input-sm money-input r" x-model="r.costIn" inputmode="numeric" :style="HM.parse(r.costIn) !== Math.round(r.cost0) ? 'border-color:#d4a017' : ''"></td>
+              <td><input class="input input-sm money-input r strong" x-model="r.sellIn" inputmode="numeric" :style="HM.parse(r.sellIn) !== r.sell0 ? 'border-color:#d4a017' : ''"></td>
+              <td class="r" :class="margin(r) <= 0 ? 'neg strong' : margin(r) <= 10 ? 'strong' : ''" :style="margin(r) > 0 && margin(r) <= 10 ? 'color:var(--amber)' : ''" x-text="margin(r).toFixed(2).replace('.', ',') + '%'"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+    <div class="card-foot" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span class="small"><b x-text="changed.length"></b> barang diubah</span>
+      <input class="input input-sm" style="max-width:320px" x-model="reason" placeholder="Alasan (opsional), mis. kenaikan harga supplier" maxlength="255">
+      <div style="margin-left:auto" class="actions">
+        <button class="btn btn-sm" @click="reset()" :disabled="!changed.length">Batalkan perubahan</button>
+        <button class="btn btn-primary" @click="save()" :disabled="!changed.length || saving"><%- icon('save', 'sm') %> <span x-text="saving ? 'Menyimpan…' : 'Simpan harga'"></span></button>
+      </div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <div class="card-head"><h2>Perubahan harga terakhir</h2></div>
+    <table class="table compact">
+      <thead><tr><th>Waktu</th><th>Barang</th><th>Jenis</th><th class="r">Lama</th><th class="r">Baru</th><th>Oleh</th><th>Keterangan</th></tr></thead>
+      <tbody>
+      <% history.forEach((h) => { %>
+        <tr><td class="nowrap"><%= fmt.datetime(h.created_at) %></td><td><%= h.name %></td>
+          <td><span class="badge <%= h.field === 'SELL' ? 'green' : 'blue' %>"><%= h.field === 'SELL' ? 'Jual' : 'HPP' %></span></td>
+          <td class="r muted"><%= fmt.rupiah(h.old_value) %></td><td class="r strong"><%= fmt.rupiah(h.new_value) %></td>
+          <td><%= h.user_name || 'Sistem' %></td><td class="small muted"><%= h.reason || '' %></td></tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <% if (!history.length) { %><div class="empty">Belum ada perubahan harga.</div><% } %>
+  </div>
+</div>

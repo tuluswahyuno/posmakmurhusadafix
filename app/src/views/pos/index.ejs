@@ -1,0 +1,338 @@
+<script src="/static/js/pos.js"></script>
+<div class="pos" x-data="posApp({ userId: <%= user.id %>, allowNegative: <%= store.allow_negative_stock === '1' %>, allowForfeit: <%= store.voucher_allow_forfeit === '1' %> })" x-cloak>
+  <!-- ================= KIRI: scan + keranjang ================= -->
+  <section class="pos-left">
+    <header class="pos-top">
+      <a href="<%= user.role === 'ADMIN' ? '/' : '/sales' %>" class="brand-mark" title="Kembali ke menu" style="text-decoration:none">HM</a>
+      <div class="scan-box">
+        <%- icon('scan-barcode') %>
+        <input class="input" x-ref="scan" x-model="query" @input="onQuery()" @keydown.enter.prevent="onEnter()"
+               @keydown.arrow-down.prevent="moveSuggest(1)" @keydown.arrow-up.prevent="moveSuggest(-1)"
+               placeholder="Scan barcode atau ketik nama / kode barang…" autocomplete="off" spellcheck="false" aria-label="Cari barang">
+        <div class="suggest" x-show="suggestions.length" @mousedown.prevent>
+          <template x-for="(p, i) in suggestions" :key="p.id">
+            <div class="suggest-item" :class="{ on: i === sIdx }" @click="add(p)" @mouseenter="sIdx = i">
+              <div style="min-width:0">
+                <div class="nm" x-text="p.name"></div>
+                <div class="meta"><span x-text="p.sku"></span> · Stok <span x-text="p.stock" :class="p.stock <= 0 ? 'neg strong' : ''"></span></div>
+              </div>
+              <div class="pr" x-text="rp(p.price)"></div>
+            </div>
+          </template>
+        </div>
+      </div>
+      <div class="actions">
+        <template x-if="shift">
+          <a class="shift-pill" href="/shift" :title="'Shift ' + shift.shiftNo + ' — klik untuk tutup shift'"><span class="dot"></span><span x-text="'Shift ' + shift.shiftNo.slice(-4) + ' · ' + shift.trx + ' trx'"></span></a>
+        </template>
+        <template x-if="shiftChecked && !shift">
+          <button class="btn btn-primary" @click="shiftModal = true"><%- icon('play', 'sm') %> Buka shift</button>
+        </template>
+        <button class="btn" :class="{ 'btn-soft': catalogOpen }" @click="toggleCatalog()" title="Tampilkan/sembunyikan pilihan cepat (F3)">
+          <%- icon('layout-grid', 'sm') %> Pilihan cepat
+        </button>
+        <button class="btn" @click="holdModal = true" :disabled="!held.length" title="Transaksi tertunda">
+          <%- icon('pause', 'sm') %> Tertunda <span class="badge" x-show="held.length" x-text="held.length"></span>
+        </button>
+        <a class="btn btn-ghost" href="/sales" title="Riwayat transaksi"><%- icon('history', 'sm') %></a>
+      </div>
+    </header>
+
+    <section class="catalog" x-show="catalogOpen" x-transition.opacity>
+      <div class="catalog-tabs">
+        <button type="button" class="chip" :class="{ on: catTab === '' }" @click="loadCatalog('')"><%- icon('flame', 'sm') %> Terlaris</button>
+        <button type="button" class="chip" :class="{ on: catTab === '*' }" @click="loadCatalog('*')">Semua</button>
+        <% categories.forEach((c) => { %>
+          <button type="button" class="chip" :class="{ on: catTab === <%= JSON.stringify(c) %> }" @click="loadCatalog(<%= JSON.stringify(c) %>)"><%= c %></button>
+        <% }) %>
+        <span class="catalog-hint" x-show="catTab === '' && !hasSales && catalog.length">Belum ada data penjualan 30 hari — urut nama</span>
+        <span class="catalog-hint" x-show="catTab === '' && hasSales">Paling laku 30 hari terakhir</span>
+      </div>
+      <div class="tiles" :class="{ loading: catLoading }">
+        <template x-for="(p, i) in catalog" :key="p.id">
+          <button type="button" class="tile" :class="{ empty: p.stock <= 0, picked: inCart(p) }" @click="add(p)" :title="p.name + ' — stok ' + p.stock">
+            <span class="tile-mono" :style="`--h:${tileHue(p.name)}`" x-text="initials(p.name)"></span>
+            <span class="tile-rank" x-show="catTab === '' && p.sold > 0 && i < 3" x-text="'#' + (i + 1)"></span>
+            <span class="tile-qty" x-show="inCart(p)" x-text="inCart(p)"></span>
+            <span class="tile-name" x-text="p.name"></span>
+            <span class="tile-foot">
+              <span class="tile-price" x-text="rp(p.price)"></span>
+              <span class="tile-stock" :class="{ neg: p.stock <= 0 }" x-text="p.stock <= 0 ? 'Habis' : 'Stok ' + p.stock"></span>
+            </span>
+          </button>
+        </template>
+        <div class="empty" x-show="!catLoading && !catalog.length" style="grid-column:1/-1;padding:20px">Tidak ada barang.</div>
+      </div>
+    </section>
+
+    <div class="cart">
+      <template x-if="!cart.length">
+        <div class="cart-empty">
+          <div>
+            <div class="big"><%- icon('shopping-cart', 'lg') %></div>
+            <h2 style="color:var(--ink)">Keranjang masih kosong</h2>
+            <p style="margin-top:6px">Scan barcode, ketik nama barang, atau klik dari pilihan cepat.</p>
+          </div>
+        </div>
+      </template>
+      <table class="cart-table" x-show="cart.length">
+        <thead>
+          <tr><th>Barang</th><th class="r">Harga</th><th class="c">Qty</th><th class="r">Subtotal</th><th></th></tr>
+        </thead>
+        <tbody>
+          <template x-for="(item, idx) in cart" :key="item.id">
+            <tr :class="{ flash: idx === 0 && lastAdded && lastAdded.startsWith(item.id + ':') }" x-effect="lastAdded">
+              <td>
+                <div class="strong" x-text="item.name"></div>
+                <div class="xs muted">
+                  <span x-text="item.sku"></span> · Stok <span x-text="item.stock"></span>
+                  <span class="badge red" x-show="overStock(item)" style="margin-left:4px">Melebihi stok</span>
+                </div>
+              </td>
+              <td class="r" x-text="rp(item.price)"></td>
+              <td class="c">
+                <div class="qty">
+                  <button type="button" @click="inc(item, -1)" aria-label="Kurangi"><%- icon('minus', 'sm') %></button>
+                  <input :value="item.qty" @change="setQty(item, $event.target.value)" @keydown.enter.prevent="setQty(item, $event.target.value); focusScan()" inputmode="numeric" aria-label="Jumlah">
+                  <button type="button" @click="inc(item, 1)" aria-label="Tambah"><%- icon('plus', 'sm') %></button>
+                </div>
+              </td>
+              <td class="r strong" x-text="rp(item.price * item.qty)"></td>
+              <td class="r" style="width:44px"><button class="btn btn-ghost btn-icon" @click="remove(item)" title="Hapus"><%- icon('trash-2', 'sm') %></button></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+
+    <footer class="pos-foot">
+      <span><span class="kbd">F2</span> Cari barang</span>
+      <span><span class="kbd">F3</span> Pilihan cepat</span>
+      <span><span class="kbd">F4</span> Anggota</span>
+      <span><span class="kbd">F8</span> Bayar</span>
+      <span><span class="kbd">F9</span> Tunda</span>
+      <span><span class="kbd">Esc</span> Batal cari</span>
+      <span style="margin-left:auto"><%- icon('user-round', 'sm') %> <%= user.name %> · <span x-text="clock"></span></span>
+    </footer>
+  </section>
+
+  <!-- ================= KANAN: anggota, voucher, pembayaran ================= -->
+  <aside class="pos-right">
+    <div class="pos-section">
+      <h3>Anggota <span class="kbd">F4</span></h3>
+      <template x-if="!member">
+        <button class="btn btn-block" @click="openMember()" style="justify-content:flex-start;padding:11px 12px">
+          <%- icon('user-plus', 'sm') %> <span>Pilih anggota <span class="muted">(untuk pakai voucher)</span></span>
+        </button>
+      </template>
+      <template x-if="member">
+        <div>
+          <div class="member-card">
+            <div class="avatar" style="background:var(--brand-50);color:var(--brand)" x-text="member.name.slice(0,2).toUpperCase()"></div>
+            <div style="flex:1;min-width:0">
+              <div class="strong" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" x-text="member.name"></div>
+              <div class="xs muted">No. anggota <span x-text="member.member_no"></span>
+                <span class="badge red" x-show="!member.is_active">Nonaktif</span></div>
+            </div>
+            <button class="btn btn-ghost btn-icon" @click="clearMember()" title="Lepas anggota"><%- icon('x', 'sm') %></button>
+          </div>
+          <div class="voucher-panel">
+            <template x-if="!vouchers.length">
+              <div class="small"><span class="strong">Tidak ada voucher aktif.</span> <span x-show="!member.is_active">Anggota nonaktif tidak dapat memakai voucher.</span></div>
+            </template>
+            <template x-if="vouchers.length">
+              <div>
+                <div class="voucher-count">
+                  <div>
+                    <div class="xs" style="text-transform:uppercase;letter-spacing:.07em;font-weight:650">Voucher dipakai</div>
+                    <div class="small">Tersedia <b x-text="vouchers.length"></b> lembar · <span x-text="rp(vouchers.reduce((s,v)=>s+v.value,0))"></span></div>
+                  </div>
+                  <div class="qty">
+                    <button type="button" @click="setVouchers(voucherCount - 1)" aria-label="Kurangi voucher"><%- icon('minus', 'sm') %></button>
+                    <input :value="voucherCount" readonly aria-label="Jumlah voucher">
+                    <button type="button" @click="setVouchers(voucherCount + 1)" :disabled="voucherCount >= maxVouchers" aria-label="Tambah voucher"><%- icon('plus', 'sm') %></button>
+                  </div>
+                </div>
+                <div class="xs" style="margin-top:8px;opacity:.85">
+                  Terdekat kedaluwarsa <b x-text="HM.date(vouchers[0].expires_at)"></b>
+                  <template x-if="cart.length"><span> · maks. <b x-text="maxVouchers"></b> untuk belanja ini</span></template>
+                </div>
+                <div class="xs voucher-need" x-show="needForNext > 0">
+                  Tambah belanja <b x-text="rp(needForNext)"></b> lagi untuk memakai <span x-text="voucherCount ? 'voucher berikutnya' : 'voucher'"></span>.
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <div class="summary">
+      <div class="sum-row"><span>Subtotal (<span x-text="num(itemCount)"></span> item)</span><span x-text="rp(subtotal)"></span></div>
+      <div class="sum-row voucher" x-show="voucherCount > 0">
+        <span><%- icon('ticket', 'sm') %> Voucher <span x-text="voucherCount"></span>× <span x-text="rp(vouchers[0]?.value || 0)"></span></span>
+        <span x-text="'−' + rp(voucherApplied)"></span>
+      </div>
+      <div class="alert warn small" x-show="forfeited > 0" style="margin:8px 0 0;padding:8px 10px">
+        <%- icon('triangle-alert', 'sm') %><span>Sisa voucher <b x-text="rp(forfeited)"></b> akan hangus.</span>
+      </div>
+      <div class="due-box">
+        <div class="lbl">Total bayar</div>
+        <div class="val" x-text="rp(due)"></div>
+      </div>
+
+      <template x-if="due > 0">
+        <div>
+          <div class="pay-methods">
+            <button type="button" :class="{ on: payMethod === 'TUNAI' }" @click="setMethod('TUNAI')"><%- icon('banknote', 'sm') %> Tunai</button>
+            <button type="button" :class="{ on: payMethod === 'QRIS' }" @click="setMethod('QRIS')"><%- icon('qr-code', 'sm') %> QRIS / Transfer</button>
+          </div>
+          <div x-show="payMethod === 'TUNAI'">
+            <label for="cash" class="small">Uang diterima</label>
+            <input id="cash" class="input input-lg r strong money-input" x-ref="cash" x-model="cash"
+                   @keydown.enter.prevent="pay()" inputmode="numeric" placeholder="0" autocomplete="off">
+            <div class="quick-cash">
+              <template x-for="v in quickCash" :key="v">
+                <button type="button" @click="cash = num(v); $refs.cash.focus()" x-text="v === due ? 'Uang pas' : num(v)"></button>
+              </template>
+            </div>
+            <div class="change-row" x-show="cashValue > 0">
+              <span class="muted" x-text="change >= 0 ? 'Kembalian' : 'Kurang'"></span>
+              <span class="val" :class="{ neg: change < 0 }" x-text="rp(Math.abs(change))"></span>
+            </div>
+          </div>
+          <div x-show="payMethod === 'QRIS'">
+            <label for="ref" class="small">No. referensi <span class="muted">(opsional)</span></label>
+            <input id="ref" class="input" x-ref="ref" x-model="payRef" @keydown.enter.prevent="pay()" maxlength="100" placeholder="Mis. 4 digit terakhir / ID transaksi">
+            <div class="hint">Pastikan dana <b x-text="rp(due)"></b> sudah masuk sebelum menyimpan.</div>
+          </div>
+        </div>
+      </template>
+      <template x-if="due === 0 && cart.length">
+        <div class="alert success small" style="margin-top:12px"><%- icon('circle-check', 'sm') %><span>Lunas dengan voucher. Tidak perlu pembayaran tambahan.</span></div>
+      </template>
+    </div>
+
+    <div class="pos-actions">
+      <button class="btn btn-primary btn-block pay-btn" @click="pay()" :disabled="!canPay">
+        <span x-show="!saving"><%- icon('check') %></span>
+        <span x-text="saving ? 'Menyimpan…' : 'Bayar & Cetak'"></span> <span class="kbd" style="background:rgba(255,255,255,.15);border-color:rgba(255,255,255,.2);color:#fff">F8</span>
+      </button>
+      <div class="actions" style="margin-top:8px">
+        <button class="btn btn-sm" style="flex:1" @click="hold()" :disabled="!cart.length"><%- icon('pause', 'sm') %> Tunda</button>
+        <button class="btn btn-sm btn-danger" style="flex:1" @click="clearCart()" :disabled="!cart.length"><%- icon('trash-2', 'sm') %> Kosongkan</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ================= MODAL: buka shift ================= -->
+  <div class="modal-back" x-show="shiftModal" x-transition.opacity style="z-index:150">
+    <div class="modal wide" x-data="cashCounter()" style="max-width:620px">
+      <div class="modal-head" style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px">
+        <div><h2>Buka shift</h2><p class="small muted" style="margin-top:4px">Hitung uang laci sebelum mulai melayani. Total ini menjadi <b>modal awal</b>.</p></div>
+        <div class="r"><div class="xs muted">Modal awal</div><div class="strong" style="font-size:22px;color:var(--brand)" x-text="HM.rp(total)"></div></div>
+      </div>
+      <div class="modal-body" style="max-height:calc(100vh - 260px);overflow:auto">
+        <%- include('../partials/cash-counter', { denoms: shiftDenoms, showTarget: false }) %>
+      </div>
+      <div class="modal-foot" style="justify-content:space-between">
+        <a class="btn btn-ghost" href="<%= user.role === 'ADMIN' ? '/' : '/sales' %>">Nanti saja</a>
+        <button class="btn btn-primary btn-lg" type="button" :disabled="shiftSaving" @click="openShift(payload(), '')">
+          <%- icon('play', 'sm') %> <span x-text="shiftSaving ? 'Membuka…' : 'Buka shift'"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: pilih anggota ================= -->
+  <div class="modal-back" x-show="memberModal" x-transition.opacity @mousedown.self="memberModal = false; focusScan()">
+    <div class="modal">
+      <div class="modal-head"><h2>Pilih anggota</h2><p class="small muted">Cari nama atau nomor anggota.</p></div>
+      <div class="modal-body">
+        <div class="input-group"><%- icon('search', 'sm') %>
+          <input class="input input-lg" x-ref="memberInput" x-model="memberQuery" @input="searchMember()" placeholder="Nama / no. anggota"
+                 @keydown.arrow-down.prevent="mIdx = Math.min(mIdx + 1, memberResults.length - 1)" @keydown.arrow-up.prevent="mIdx = Math.max(mIdx - 1, 0)"
+                 @keydown.enter.prevent="pickMember(memberResults[mIdx])" autocomplete="off">
+        </div>
+        <div style="margin-top:10px;max-height:340px;overflow:auto">
+          <template x-for="(m, i) in memberResults" :key="m.id">
+            <div class="suggest-item" :class="{ on: i === mIdx }" @click="pickMember(m)" @mouseenter="mIdx = i" style="border-radius:8px">
+              <div>
+                <div class="nm" x-text="m.name"></div>
+                <div class="meta">No. <span x-text="m.member_no"></span><span x-show="m.employment_status" x-text="' · ' + m.employment_status"></span>
+                  <span class="badge red" x-show="!m.is_active">Nonaktif</span></div>
+              </div>
+              <div class="pr"><span class="badge gold" x-show="m.vouchers > 0"><%- icon('ticket', 'sm') %> <span x-text="m.vouchers"></span></span></div>
+            </div>
+          </template>
+          <div class="empty" x-show="memberQuery && !memberResults.length" style="padding:20px">Anggota tidak ditemukan.</div>
+        </div>
+      </div>
+      <div class="modal-foot"><button class="btn" @click="memberModal = false; focusScan()">Tutup</button></div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: konfirmasi voucher hangus ================= -->
+  <div class="modal-back" x-show="forfeitModal" x-transition.opacity>
+    <div class="modal">
+      <div class="modal-head"><h2>Sisa voucher akan hangus</h2></div>
+      <div class="modal-body">
+        <p>Nilai voucher <b x-text="rp(voucherFace)"></b> melebihi total belanja <b x-text="rp(subtotal)"></b>.</p>
+        <div class="alert warn" style="margin:14px 0 0"><%- icon('triangle-alert', 'sm') %><span>Sisa <b x-text="rp(forfeited)"></b> <b>hangus</b> dan tidak dapat dikembalikan atau disimpan. Pastikan anggota sudah setuju.</span></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" @click="forfeitModal = false">Batal</button>
+        <button class="btn btn-primary" x-ref="forfeitOk" @click="submit(true)">Ya, lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: transaksi tertunda ================= -->
+  <div class="modal-back" x-show="holdModal" x-transition.opacity @mousedown.self="holdModal = false">
+    <div class="modal">
+      <div class="modal-head"><h2>Transaksi tertunda</h2><p class="small muted">Tersimpan di komputer ini. Harga & stok diperbarui saat dilanjutkan.</p></div>
+      <div class="modal-body">
+        <template x-for="(h, i) in held" :key="i">
+          <div class="list-row" style="padding:10px 0">
+            <div style="flex:1">
+              <div class="strong" x-text="(h.member ? h.member.name : 'Umum') + ' · ' + h.cart.length + ' barang'"></div>
+              <div class="xs muted">Ditunda pukul <span x-text="h.at"></span> · <span x-text="rp(h.total)"></span></div>
+            </div>
+            <button class="btn btn-sm" @click="held.splice(i, 1); saveHeld()"><%- icon('trash-2', 'sm') %></button>
+            <button class="btn btn-sm btn-primary" @click="resume(i)"><%- icon('play', 'sm') %> Lanjutkan</button>
+          </div>
+        </template>
+      </div>
+      <div class="modal-foot"><button class="btn" @click="holdModal = false">Tutup</button></div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: sukses ================= -->
+  <div class="modal-back" x-show="success" x-transition.opacity>
+    <div class="modal" style="max-width:400px">
+      <template x-if="success">
+        <div>
+          <div class="success-pop">
+            <div class="ok"><%- icon('check') %></div>
+            <h2>Transaksi berhasil</h2>
+            <p class="small muted mono" style="margin-top:4px" x-text="success.invoiceNo"></p>
+            <template x-if="success.payMethod === 'TUNAI'">
+              <div style="margin-top:18px">
+                <div class="small muted">Kembalian</div>
+                <div class="change-big" x-text="rp(success.change)"></div>
+              </div>
+            </template>
+            <template x-if="success.payMethod !== 'TUNAI'">
+              <div style="margin-top:18px"><div class="small muted">Total</div><div class="change-big" x-text="rp(success.subtotal)"></div></div>
+            </template>
+            <div class="small" style="margin-top:8px;color:var(--gold)" x-show="success.applied > 0">Voucher dipakai <span x-text="rp(success.applied)"></span><span x-show="success.forfeited > 0" x-text="' · hangus ' + rp(success.forfeited)"></span></div>
+          </div>
+          <div class="modal-foot" style="justify-content:stretch">
+            <button class="btn" style="flex:1" @click="printReceipt(success.id, true)"><%- icon('printer', 'sm') %> Cetak ulang</button>
+            <button class="btn btn-primary" style="flex:1.4" x-ref="newTrx" @click="newTransaction()">Transaksi baru <span class="kbd" style="background:rgba(255,255,255,.15);border-color:rgba(255,255,255,.2);color:#fff">Enter</span></button>
+          </div>
+        </div>
+      </template>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,44 @@
+<%
+  const closed = rows.filter((r) => r.status === 'TUTUP');
+  const sumDiff = closed.reduce((s, r) => s + Number(r.difference || 0), 0);
+  const isAdmin = user.role === 'ADMIN';
+%>
+<div class="page-head">
+  <div><h1>Riwayat Shift</h1><div class="sub"><%= isAdmin ? 'Semua shift kasir' : 'Shift Anda' %> · <%= fmt.longDate(period.from) %><%= period.from !== period.to ? ' – ' + fmt.longDate(period.to) : '' %></div></div>
+  <div class="actions">
+    <a class="btn" href="/rekap-saya"><%- icon('calendar', 'sm') %> Rekap per tanggal</a>
+    <a class="btn btn-primary" href="/shift"><%- icon('wallet', 'sm') %> Shift saya</a>
+  </div>
+</div>
+<div class="grid g4" style="margin-bottom:16px">
+  <div class="card stat"><div class="stat-label">Jumlah shift</div><div class="stat-value"><%= rows.length %></div><div class="stat-foot"><%= rows.length - closed.length %> masih buka</div></div>
+  <div class="card stat"><div class="stat-label">Total penjualan</div><div class="stat-value"><%= fmt.rupiah(rows.reduce((s, r) => s + Number(r.status === 'TUTUP' ? r.total_sales : r.live_total), 0)) %></div></div>
+  <div class="card stat"><div class="stat-label">Shift dengan selisih</div><div class="stat-value"><%= closed.filter((r) => Number(r.difference)).length %></div></div>
+  <div class="card stat"><div class="stat-label">Akumulasi selisih</div><div class="stat-value <%= sumDiff < 0 ? 'neg' : sumDiff > 0 ? 'up' : '' %>"><%= sumDiff > 0 ? '+' : '' %><%= fmt.rupiah(sumDiff) %></div></div>
+</div>
+<div class="card">
+  <div class="toolbar"><%- include('../partials/period', { period }) %></div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>No. Shift</th><th>Kasir</th><th>Buka</th><th>Tutup</th><th class="r">Modal</th><th class="r">Tunai</th><th class="r">Penjualan</th><th class="r">Seharusnya</th><th class="r">Dihitung</th><th class="r">Selisih</th><th></th></tr></thead>
+      <tbody>
+      <% rows.forEach((r) => { const open = r.status === 'BUKA'; const d = Number(r.difference || 0); %>
+        <tr class="row-link" onclick="location.href='/shift/<%= r.id %>'">
+          <td class="mono strong"><a href="/shift/<%= r.id %>"><%= r.shift_no %></a></td>
+          <td><%= r.cashier_name %></td>
+          <td class="nowrap small"><%= fmt.datetime(r.opened_at) %></td>
+          <td class="nowrap small"><%= open ? '' : fmt.datetime(r.closed_at) %><% if (open) { %><span class="badge green"><span class="dot"></span>Buka</span><% } %></td>
+          <td class="r"><%= fmt.rupiah(r.opening_cash) %></td>
+          <td class="r"><%= fmt.rupiah(open ? r.live_cash : r.cash_sales) %></td>
+          <td class="r"><%= fmt.rupiah(open ? r.live_total : r.total_sales) %></td>
+          <td class="r"><%= open ? '—' : fmt.rupiah(r.expected_cash) %></td>
+          <td class="r"><%= open ? '—' : fmt.rupiah(r.counted_cash) %></td>
+          <td class="r strong <%= d < 0 ? 'neg' : d > 0 ? 'up' : '' %>"><%= open ? '—' : (d > 0 ? '+' : d < 0 ? '−' : '') + fmt.rupiah(Math.abs(d)) %></td>
+          <td class="actions-cell"><% if (!open) { %><a class="btn btn-sm btn-ghost" href="/pdf/shift/<%= r.id %>" target="_blank" title="Laporan PDF" onclick="event.stopPropagation()"><%- icon('file-down', 'sm') %></a><% } %></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <% if (!rows.length) { %><div class="empty"><%- icon('wallet') %><div>Belum ada shift pada periode ini.</div></div><% } %>
+  </div>
+</div>

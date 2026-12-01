@@ -1,0 +1,22 @@
+<% const payLabel = { TUNAI: 'Tunai', QRIS: 'QRIS/Transfer', NONE: 'Voucher' }; %>
+<div class="table-wrap">
+  <table class="table compact">
+    <thead><tr><th>No.</th><th>Jam</th><th>No. Transaksi</th><th>Anggota</th><th class="r">Item</th><th>Metode</th><th class="r">Voucher</th><th class="r">Tunai/QRIS</th><th class="r">Total</th></tr></thead>
+    <tbody>
+    <% sales.forEach((s, i) => { const v = s.status === 'VOID'; %>
+      <tr style="<%= v ? 'text-decoration:line-through;color:var(--ink-3)' : '' %>">
+        <td><%= i + 1 %></td>
+        <td><%= fmt.time(s.created_at) %></td>
+        <td class="mono"><a href="/sales/<%= s.id %>"><%= s.invoice_no %></a><% if (v) { %> <span class="badge red">Void</span><% } %></td>
+        <td><%= s.member_name || '—' %></td>
+        <td class="r"><%= fmt.num(s.items) %></td>
+        <td><%= payLabel[s.pay_method] %><%= s.voucher_count && s.pay_method !== 'NONE' ? ' + voucher' : '' %></td>
+        <td class="r"><%= s.voucher_applied ? fmt.rupiah(s.voucher_applied) : '—' %></td>
+        <td class="r"><%= s.amount_due ? fmt.rupiah(s.amount_due) : '—' %></td>
+        <td class="r strong"><%= fmt.rupiah(s.subtotal) %></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% if (!sales.length) { %><div class="empty"><%- icon('receipt') %><div>Belum ada transaksi pada shift ini.</div></div><% } %>
+</div>

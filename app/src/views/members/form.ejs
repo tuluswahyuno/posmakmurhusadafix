@@ -1,0 +1,25 @@
+<% const m = member; %>
+<div class="page-head">
+  <div>
+    <div class="crumb"><a href="/members">Anggota</a> <%- icon('chevron-right', 'sm') %> <%= isNew ? 'Tambah' : 'Ubah' %></div>
+    <h1><%= isNew ? 'Tambah Anggota' : m.name %></h1>
+  </div>
+</div>
+<div class="card" style="max-width:720px">
+  <form method="post" action="<%= isNew ? '/members' : '/members/' + m.id %>" class="card-body">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="form-grid">
+      <div class="field"><label for="member_no">No. anggota</label><input class="input" id="member_no" name="member_no" type="number" min="1" value="<%= m.member_no %>" required></div>
+      <div class="field"><label for="joined_at">Tanggal bergabung</label><input class="input" id="joined_at" name="joined_at" type="date" value="<%= m.joined_at %>" required>
+        <div class="hint">Voucher bulanan terbit mulai bulan setelah tanggal ini (kecuali bergabung tanggal 1).</div></div>
+      <div class="field full"><label for="name">Nama lengkap</label><input class="input" id="name" name="name" value="<%= m.name || '' %>" maxlength="150" required <%= isNew ? 'autofocus' : '' %>></div>
+      <div class="field"><label for="employment_status">Status kepegawaian <span class="muted">(opsional)</span></label>
+        <input class="input" id="employment_status" name="employment_status" list="empList" value="<%= m.employment_status || '' %>" maxlength="50">
+        <datalist id="empList"><option>ASN</option><option>P3K</option><option>Paruh Waktu</option></datalist></div>
+      <div class="field"><label for="phone">No. HP <span class="muted">(opsional)</span></label><input class="input" id="phone" name="phone" value="<%= m.phone || '' %>" maxlength="30" inputmode="tel"></div>
+      <div class="field full"><label class="check"><input type="checkbox" name="is_active" value="1" <%= m.is_active ? 'checked' : '' %>> Anggota aktif</label>
+        <div class="hint">Anggota nonaktif tidak mendapat voucher baru dan voucher lamanya tidak bisa dipakai selama nonaktif.</div></div>
+    </div>
+    <div class="actions"><button class="btn btn-primary" type="submit"><%- icon('save', 'sm') %> Simpan</button><a class="btn btn-ghost" href="<%= isNew ? '/members' : '/members/' + m.id %>">Batal</a></div>
+  </form>
+</div>

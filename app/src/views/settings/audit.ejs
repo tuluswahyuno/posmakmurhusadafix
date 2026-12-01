@@ -1,0 +1,40 @@
+<%
+  const labels = {
+    LOGIN: 'Login', LOGIN_LOCKED: 'Akun terkunci', PASSWORD_CHANGE: 'Ganti password', USER_CREATE: 'Tambah pengguna', USER_UPDATE: 'Ubah pengguna',
+    USER_RESET_PASSWORD: 'Reset password', PRODUCT_CREATE: 'Tambah barang', PRODUCT_UPDATE: 'Ubah barang', PRODUCT_DELETE: 'Hapus barang',
+    PRICE_UPDATE: 'Ubah harga', SALE_VOID: 'Void transaksi', PURCHASE_CREATE: 'Pembelian', PURCHASE_CANCEL: 'Batal pembelian',
+    STOCK_ADJUST: 'Penyesuaian stok', STOCK_OPNAME: 'Stok opname', MEMBER_CREATE: 'Tambah anggota', MEMBER_UPDATE: 'Ubah anggota',
+    MEMBER_DELETE: 'Hapus anggota', VOUCHER_ISSUE: 'Terbit voucher manual', SETTINGS_UPDATE: 'Ubah pengaturan', BACKUP: 'Backup',
+  };
+  const KEY = { name: 'nama', reason: 'alasan', note: 'catatan', stock: 'stok', count: 'jumlah', period: 'periode', changed: 'diubah', items: 'item',
+    total: 'total', role: 'peran', is_active: 'aktif', username: 'username', sku: 'kode', sellPrice: 'harga jual', cost: 'HPP', initialStock: 'stok awal',
+    store_name: 'nama toko', receipt_footer: 'footer struk', paper_width: 'kertas', voucher_value: 'nominal voucher', voucher_start_period: 'mulai voucher',
+    allow_negative_stock: 'stok minus', voucher_allow_forfeit: 'voucher hangus', member_no: 'no. anggota', employment_status: 'status' };
+  const val = (v) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? (Array.isArray(v) ? v.join(', ') : '…') : (v === true ? 'ya' : v === false ? 'tidak' : String(v)));
+  const detail = (o) => {
+    if (!o || typeof o !== 'object') return '';
+    return Object.entries(o).filter(([k]) => !['categoryId', 'unitId', 'category_id', 'unit_id', 'barcodes', 'store_address', 'store_phone'].includes(k))
+      .slice(0, 6).map(([k, v]) => (KEY[k] || k) + ': ' + val(v)).join(' · ').slice(0, 240);
+  };
+  const red = ['SALE_VOID', 'PURCHASE_CANCEL', 'PRODUCT_DELETE', 'MEMBER_DELETE', 'LOGIN_LOCKED'];
+%>
+<div class="page-head"><div><h1>Audit Log</h1><div class="sub">300 aktivitas penting terakhir.</div></div></div>
+<div class="card">
+  <div class="toolbar"><div class="input-group grow"><%- icon('search', 'sm') %><input class="input" data-filter="#tblAudit" placeholder="Saring aktivitas…"></div></div>
+  <div class="table-wrap scroll-y" style="max-height:calc(100vh - 220px)">
+    <table class="table compact" id="tblAudit">
+      <thead><tr><th>Waktu</th><th>Pengguna</th><th>Aktivitas</th><th>Objek</th><th>Detail</th></tr></thead>
+      <tbody>
+      <% rows.forEach((a) => { %>
+        <tr>
+          <td class="nowrap small"><%= fmt.datetime(a.created_at) %></td>
+          <td><%= a.user_name || 'Sistem' %></td>
+          <td><span class="badge <%= red.includes(a.action) ? 'red' : '' %>"><%= labels[a.action] || a.action %></span></td>
+          <td class="mono xs"><%= a.entity ? a.entity + (a.entity_id ? ' #' + a.entity_id : '') : '' %></td>
+          <td class="xs" style="max-width:520px"><%= detail(a.after_json) %></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>

@@ -1,0 +1,76 @@
+<%
+  const m = member;
+  const stLabel = { AKTIF: ['Aktif', 'green'], TERPAKAI: ['Terpakai', 'blue'], KEDALUWARSA: ['Kedaluwarsa', ''], BELUM: ['Belum berlaku', 'gold'] };
+  const used = vouchers.filter((v) => v.real_status === 'TERPAKAI').length;
+%>
+<div class="page-head">
+  <div>
+    <div class="crumb"><a href="/members">Anggota</a> <%- icon('chevron-right', 'sm') %> No. <%= m.member_no %></div>
+    <h1><%= m.name %> <span class="badge <%= m.is_active ? 'green' : '' %>" style="vertical-align:middle"><%= m.is_active ? 'Aktif' : 'Nonaktif' %></span></h1>
+    <div class="sub">No. anggota <%= m.member_no %><%= m.employment_status ? ' · ' + m.employment_status : '' %> · Bergabung <%= fmt.longDate(m.joined_at) %><%= m.phone ? ' · ' + m.phone : '' %></div>
+  </div>
+  <div class="actions">
+    <% if (m.is_active && !hasCurrent && currentPeriod >= store.voucher_start_period) { %>
+      <form method="post" action="/members/<%= m.id %>/issue-voucher" data-confirm="Voucher <%= fmt.rupiah(store.voucher_value) %> periode <%= fmt.periodLabel(currentPeriod) %> akan diterbitkan untuk <%= m.name %>." data-confirm-title="Terbitkan voucher?" data-confirm-ok="Terbitkan">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn" type="submit"><%- icon('ticket-check', 'sm') %> Terbitkan voucher bulan ini</button>
+      </form>
+    <% } %>
+    <a class="btn btn-primary" href="/members/<%= m.id %>/edit"><%- icon('pencil', 'sm') %> Ubah</a>
+  </div>
+</div>
+
+<div class="grid g3" style="margin-bottom:16px">
+  <div class="card stat" style="background:linear-gradient(135deg,#fdf6e3,#f9ebc4);border-color:#efd9a0">
+    <div class="stat-label" style="color:#7a5410"><%- icon('ticket', 'sm') %> Voucher dapat dipakai</div>
+    <div class="stat-value" style="color:#5b3a06"><%= summary.count %> <span class="small" style="font-weight:500">lembar</span></div>
+    <div class="stat-foot" style="color:#7a5410"><%= fmt.rupiah(summary.total) %><%= summary.nearestExpiry ? ' · terdekat hangus ' + fmt.date(summary.nearestExpiry) : '' %></div>
+  </div>
+  <div class="card stat"><div class="stat-label">Voucher terpakai</div><div class="stat-value"><%= used %></div><div class="stat-foot">dari <%= vouchers.length %> voucher terbit</div></div>
+  <div class="card stat"><div class="stat-label">Transaksi</div><div class="stat-value"><%= sales.filter((s) => s.status === 'SELESAI').length %></div><div class="stat-foot">50 transaksi terakhir</div></div>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <div class="card-head"><div><h2>Riwayat voucher</h2><div class="sub">1 voucher = 1 transaksi, berlaku 1 tahun sejak terbit</div></div></div>
+    <div class="table-wrap scroll-y">
+      <table class="table compact">
+        <thead><tr><th>Kode</th><th>Periode</th><th class="r">Nilai</th><th>Berlaku s.d.</th><th>Status</th></tr></thead>
+        <tbody>
+        <% vouchers.forEach((v) => { const [l, c] = stLabel[v.real_status]; %>
+          <tr>
+            <td class="mono xs"><%= v.code %></td>
+            <td><%= fmt.periodLabel(v.period) %></td>
+            <td class="r"><%= fmt.rupiah(v.face_value) %></td>
+            <td class="small"><%= fmt.date(v.expires_at) %></td>
+            <td><span class="badge <%= c %>"><%= l %></span><% if (v.invoice_no) { %> <a class="mono xs" href="/sales/<%= v.sale_id %>"><%= v.invoice_no %></a><% } %></td>
+          </tr>
+        <% }) %>
+        </tbody>
+      </table>
+      <% if (!vouchers.length) { %><div class="empty"><%- icon('ticket') %><div>Belum ada voucher. Voucher terbit otomatis setiap tanggal 1 mulai <%= fmt.periodLabel(store.voucher_start_period) %>.</div></div><% } %>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Transaksi</h2></div>
+    <table class="table compact">
+      <thead><tr><th>No.</th><th>Waktu</th><th class="r">Total</th><th class="r">Voucher</th></tr></thead>
+      <tbody>
+      <% sales.forEach((s) => { %>
+        <tr class="row-link" onclick="location.href='/sales/<%= s.id %>'"><td><a class="mono xs" href="/sales/<%= s.id %>"><%= s.invoice_no %></a><% if (s.status === 'VOID') { %> <span class="badge red">Void</span><% } %></td>
+          <td class="small"><%= fmt.datetime(s.created_at) %></td><td class="r"><%= fmt.rupiah(s.subtotal) %></td>
+          <td class="r"><%= s.voucher_count ? s.voucher_count + ' lbr · ' + fmt.rupiah(s.voucher_applied) : '—' %></td></tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <% if (!sales.length) { %><div class="empty">Belum ada transaksi.</div><% } %>
+    <% if (!vouchers.length && !sales.length) { %>
+      <div class="card-foot">
+        <form method="post" action="/members/<%= m.id %>/delete" data-confirm="<%= m.name %> akan dihapus permanen dari data anggota." data-confirm-title="Hapus anggota?" data-confirm-tone="danger" data-confirm-ok="Ya, hapus">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-sm btn-danger" type="submit"><%- icon('trash-2', 'sm') %> Hapus anggota</button>
+        </form>
+      </div>
+    <% } %>
+  </div>
+</div>

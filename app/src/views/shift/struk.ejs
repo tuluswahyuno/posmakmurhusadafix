@@ -1,0 +1,72 @@
+<%
+  const w = store.paper_width === '80' ? 80 : 58;
+  const inner = w === 80 ? 72 : 48;
+  const V = sh.view;
+  const det = (d) => (d && d.counts) ? d : { counts: {}, other: 0 };
+  const cd = det(sh.closing_detail);
+%><!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Tutup Shift <%= sh.shift_no %></title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #fff; color: #000; }
+  body { width: <%= w %>mm; font-family: 'Consolas', 'Lucida Console', 'Courier New', ui-monospace, monospace; font-size: <%= w === 80 ? '13px' : '11px' %>; line-height: 1.35; font-weight: 500; }
+  .paper { width: <%= inner %>mm; margin: 0 auto; padding: 2mm 0 4mm; }
+  .c { text-align: center; } .b { font-weight: 700; }
+  .store { font-size: 1.3em; font-weight: 700; }
+  .title { font-size: 1.15em; font-weight: 700; margin-top: 3px; letter-spacing: .04em; }
+  .hr { border-top: 1px dashed #000; margin: 5px 0; }
+  .hr2 { border-top: 2px solid #000; margin: 5px 0; }
+  .row { display: flex; justify-content: space-between; gap: 6px; }
+  .row > span:last-child { white-space: nowrap; text-align: right; }
+  .big { font-size: 1.15em; font-weight: 700; }
+  .sign { display: flex; justify-content: space-between; margin-top: 14mm; text-align: center; }
+  .sign div { width: 46%; border-top: 1px solid #000; padding-top: 2px; }
+  @media screen { body { margin: 20px auto; box-shadow: 0 2px 16px rgba(0,0,0,.15); } }
+</style>
+</head>
+<body>
+<div class="paper">
+  <div class="c">
+    <div class="store"><%= store.store_name %></div>
+    <div class="title">LAPORAN TUTUP SHIFT</div>
+  </div>
+  <div class="hr"></div>
+  <div class="row"><span>No. shift</span><span><%= sh.shift_no %></span></div>
+  <div class="row"><span>Kasir</span><span><%= sh.cashier_name %></span></div>
+  <div class="row"><span>Buka</span><span><%= fmt.datetime(sh.opened_at) %></span></div>
+  <div class="row"><span>Tutup</span><span><%= sh.closed_at ? fmt.datetime(sh.closed_at) : '-' %></span></div>
+  <div class="hr"></div>
+  <div class="b">PENJUALAN</div>
+  <div class="row"><span>Transaksi</span><span><%= V.trx %><%= V.voids ? ' (+' + V.voids + ' void)' : '' %></span></div>
+  <div class="row"><span>Tunai</span><span><%= fmt.num(V.cash) %></span></div>
+  <div class="row"><span>QRIS/Transfer</span><span><%= fmt.num(V.qris) %></span></div>
+  <div class="row"><span>Voucher</span><span><%= fmt.num(V.voucher) %></span></div>
+  <div class="row b"><span>Total penjualan</span><span><%= fmt.num(V.total) %></span></div>
+  <div class="hr"></div>
+  <div class="b">UANG LACI</div>
+  <div class="row"><span>Modal awal</span><span><%= fmt.num(sh.opening_cash) %></span></div>
+  <div class="row"><span>+ Penjualan tunai</span><span><%= fmt.num(V.cash) %></span></div>
+  <div class="row b"><span>Seharusnya</span><span><%= fmt.num(V.expected) %></span></div>
+  <% if (sh.status === 'TUTUP') { %>
+    <div class="row"><span>Dihitung</span><span><%= fmt.num(V.counted) %></span></div>
+    <div class="hr2"></div>
+    <div class="row big"><span><%= V.difference === 0 ? 'SELISIH' : V.difference > 0 ? 'LEBIH' : 'KURANG' %></span><span><%= V.difference > 0 ? '+' : V.difference < 0 ? '-' : '' %><%= fmt.num(Math.abs(V.difference)) %></span></div>
+    <% if (sh.closing_note) { %><div style="margin-top:3px">Catatan: <%= sh.closing_note %></div><% } %>
+    <% if (Object.keys(cd.counts).length || cd.other) { %>
+      <div class="hr"></div>
+      <div class="b">RINCIAN PECAHAN</div>
+      <% denoms.forEach((d) => { const n = cd.counts[d.value]; if (!n) return; %>
+        <div class="row"><span><%= d.label %> x <%= n %></span><span><%= fmt.num(n * d.value) %></span></div>
+      <% }) %>
+      <% if (cd.other) { %><div class="row"><span>Lainnya</span><span><%= fmt.num(cd.other) %></span></div><% } %>
+    <% } %>
+  <% } %>
+  <div class="sign"><div>Kasir</div><div>Penerima</div></div>
+  <div class="c" style="margin-top:4mm;font-size:.9em">Dicetak <%= fmt.datetime(new Date()) %></div>
+</div>
+<%- include('../partials/thermal-print', { w, autoprint }) %>
+</body>
+</html>

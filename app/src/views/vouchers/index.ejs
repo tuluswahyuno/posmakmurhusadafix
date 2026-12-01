@@ -1,0 +1,80 @@
+<div class="page-head">
+  <div><h1>Voucher Anggota</h1><div class="sub">Setiap bulan admin menerbitkan 1 voucher <%= fmt.rupiah(cfg.voucher_value) %> untuk setiap anggota aktif, berlaku 1 tahun.</div></div>
+  <a class="btn" href="/reports/voucher?preset=month"><%- icon('chart-column', 'sm') %> Laporan voucher</a>
+</div>
+
+<div class="card issue-hero <%= next.issued ? 'done' : (next.started ? 'todo' : 'wait') %>" style="margin-bottom:16px">
+  <div class="issue-icon"><%- icon(next.issued ? 'circle-check' : 'ticket', 'lg') %></div>
+  <div style="flex:1;min-width:0">
+    <div class="issue-label">Voucher periode <%= fmt.periodLabel(next.period) %></div>
+    <% if (next.issued) { %>
+      <h2>Sudah diterbitkan</h2>
+      <div class="issue-sub">Diterbitkan <%= fmt.datetime(next.runAt) %> · berlaku <%= fmt.date(next.validFrom) %> s.d. <%= fmt.date(next.expires) %><%= next.pendingMembers ? ' · ' + next.pendingMembers + ' anggota baru belum mendapat voucher' : '' %></div>
+    <% } else if (next.started) { %>
+      <h2>Belum diterbitkan</h2>
+      <div class="issue-sub"><%= fmt.num(next.pendingMembers) %> anggota aktif × <%= fmt.rupiah(next.value) %> = <b><%= fmt.rupiah(next.pendingMembers * next.value) %></b> · berlaku <%= fmt.date(next.validFrom) %> s.d. <%= fmt.date(next.expires) %></div>
+      <% if (next.early) { %><div class="issue-sub" style="margin-top:6px"><span class="badge gold">Terbit lebih awal</span> Boleh diterbitkan sekarang agar tidak lupa. Anggota baru bisa memakainya mulai <b><%= fmt.longDate(next.validFrom) %></b>.</div><% } %>
+    <% } else { %>
+      <h2>Belum bisa diterbitkan</h2>
+      <div class="issue-sub">Dapat diterbitkan mulai <b><%= fmt.longDate(next.opensAt) %></b> (H-<%= cfg.voucher_early_days %>), berlaku mulai <%= fmt.longDate(next.validFrom) %>.</div>
+    <% } %>
+  </div>
+  <% if (next.started && (!next.issued || next.pendingMembers)) { %>
+    <form method="post" action="/vouchers/issue" data-confirm="<%= next.pendingMembers %> voucher @ <%= fmt.rupiah(next.value) %> akan diterbitkan untuk periode <%= fmt.periodLabel(next.period) %>. Anggota yang sudah punya voucher periode ini dilewati." data-confirm-title="Terbitkan voucher <%= fmt.periodLabel(next.period) %>?" data-confirm-ok="Terbitkan">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="period" value="<%= next.period %>">
+      <button class="btn btn-primary btn-lg" type="submit"><%- icon('ticket-check', 'sm') %> Terbitkan <%= next.pendingMembers %> voucher</button>
+    </form>
+  <% } %>
+</div>
+
+<div class="grid g4" style="margin-bottom:16px">
+  <div class="card stat"><div class="stat-label"><span class="stat-icon gold"><%- icon('ticket', 'sm') %></span> Voucher aktif</div><div class="stat-value"><%= fmt.num(totals.n) %></div><div class="stat-foot"><%= fmt.rupiah(totals.value) %></div></div>
+  <div class="card stat"><div class="stat-label"><span class="stat-icon"><%- icon('users', 'sm') %></span> Anggota aktif</div><div class="stat-value"><%= fmt.num(members.n) %></div><div class="stat-foot">Kebutuhan per bulan <%= fmt.rupiah(members.n * Number(cfg.voucher_value)) %></div></div>
+  <div class="card stat"><div class="stat-label"><span class="stat-icon blue"><%- icon('receipt', 'sm') %></span> Total dipakai (efektif)</div><div class="stat-value"><%= fmt.rupiah(forfeit.a) %></div><div class="stat-foot">Sejak awal</div></div>
+  <div class="card stat"><div class="stat-label"><span class="stat-icon red"><%- icon('circle-x', 'sm') %></span> Sisa hangus</div><div class="stat-value"><%= fmt.rupiah(forfeit.v) %></div><div class="stat-foot">Karena belanja di bawah nilai voucher</div></div>
+</div>
+
+<div class="grid g-main">
+  <div class="card">
+    <div class="card-head"><h2>Per periode terbit</h2></div>
+    <table class="table">
+      <thead><tr><th>Periode</th><th class="r">Terbit</th><th class="r">Terpakai</th><th class="r">Aktif</th><th class="r">Belum berlaku</th><th class="r">Kedaluwarsa</th><th>Berlaku s.d.</th></tr></thead>
+      <tbody>
+      <% runs.forEach((r) => { %>
+        <tr><td class="strong"><%= fmt.periodLabel(r.period) %></td><td class="r"><%= fmt.num(r.total) %></td><td class="r"><%= fmt.num(r.used) %></td>
+          <td class="r"><span class="badge gold"><%= fmt.num(r.active) %></span></td><td class="r muted"><%= r.upcoming ? fmt.num(r.upcoming) : '—' %></td><td class="r muted"><%= fmt.num(r.expired) %></td><td class="small"><%= fmt.date(r.expires_at) %></td></tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <% if (!runs.length) { %><div class="empty"><%- icon('calendar') %><div>Belum ada voucher yang diterbitkan. Penerbitan pertama: periode <b><%= fmt.periodLabel(cfg.voucher_start_period) %></b>.</div></div><% } %>
+  </div>
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h2>Aturan voucher</h2></div>
+      <div class="card-body small" style="color:var(--ink-2)">
+        <ul style="margin:0;padding-left:18px;display:grid;gap:6px">
+          <li>Diterbitkan <b>manual oleh admin</b> setiap awal bulan untuk anggota aktif (nominal <%= fmt.rupiah(cfg.voucher_value) %>). Tidak tergantung komputer menyala.</li>
+          <li>Berlaku 1 tahun: terbit 1 Des 2026 → berlaku s.d. 30 Nov 2027.</li>
+          <li>1 voucher hanya untuk 1 transaksi dan tidak bisa dicicil.</li>
+          <li>Voucher yang ditabung boleh dipakai sekaligus dalam 1 transaksi.</li>
+          <% if (cfg.voucher_allow_forfeit === '1') { %>
+          <li>Jika nilai voucher melebihi belanja, sisanya hangus (kasir wajib konfirmasi).</li>
+          <% } else { %>
+          <li>Voucher hanya bisa dipakai jika total belanja ≥ nilai voucher; kelebihan belanja dibayar tunai/QRIS. <b>Tidak ada voucher yang hangus.</b></li>
+          <% } %>
+          <li>Voucher yang paling cepat kedaluwarsa dipakai lebih dulu.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h2>Terbitkan periode lain</h2><div class="sub">Untuk bulan sebelumnya yang terlewat. Aman diulang, tidak ada voucher ganda.</div></div></div>
+      <form method="post" action="/vouchers/issue" class="card-body" data-confirm="Voucher akan diterbitkan untuk semua anggota aktif yang belum punya voucher pada periode terpilih. Aman diulang, tidak ada voucher ganda." data-confirm-title="Terbitkan voucher?" data-confirm-ok="Terbitkan">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="field"><label for="period">Periode</label><input class="input" type="month" id="period" name="period" value="<%= maxPeriod >= cfg.voucher_start_period ? maxPeriod : cfg.voucher_start_period %>" min="<%= cfg.voucher_start_period %>" max="<%= maxPeriod %>" required></div>
+        <button class="btn" type="submit" <%= maxPeriod < cfg.voucher_start_period ? 'disabled' : '' %>><%- icon('ticket-check', 'sm') %> Terbitkan</button>
+        <% if (maxPeriod < cfg.voucher_start_period) { %><div class="hint">Bisa digunakan mulai <%= fmt.longDate(next.opensAt) %>.</div><% } %>
+      </form>
+    </div>
+  </div>
+</div>

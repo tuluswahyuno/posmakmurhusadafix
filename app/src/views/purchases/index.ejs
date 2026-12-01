@@ -1,0 +1,33 @@
+<% const ok = rows.filter((r) => r.status === 'SELESAI'); %>
+<div class="page-head">
+  <div><h1>Pembelian Barang</h1><div class="sub">Barang masuk dari supplier. Stok & HPP diperbarui otomatis.</div></div>
+  <a class="btn btn-primary" href="/purchases/new"><%- icon('plus', 'sm') %> Input Pembelian</a>
+</div>
+<div class="grid g3" style="margin-bottom:16px">
+  <div class="card stat"><div class="stat-label">Jumlah pembelian</div><div class="stat-value"><%= fmt.num(ok.length) %></div></div>
+  <div class="card stat"><div class="stat-label">Total nilai</div><div class="stat-value"><%= fmt.rupiah(ok.reduce((s, r) => s + Number(r.total), 0)) %></div></div>
+  <div class="card stat"><div class="stat-label">Dibatalkan</div><div class="stat-value"><%= fmt.num(rows.length - ok.length) %></div></div>
+</div>
+<div class="card">
+  <div class="toolbar"><%- include('../partials/period', { period }) %></div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>No. Pembelian</th><th>Tanggal</th><th>Supplier</th><th>No. Faktur</th><th class="r">Item</th><th class="r">Total</th><th>Oleh</th><th>Status</th></tr></thead>
+      <tbody>
+      <% rows.forEach((r) => { %>
+        <tr class="row-link" onclick="location.href='/purchases/<%= r.id %>'">
+          <td><a class="mono strong" href="/purchases/<%= r.id %>"><%= r.purchase_no %></a></td>
+          <td><%= fmt.date(r.purchase_date) %></td>
+          <td><%= r.supplier_name || '—' %></td>
+          <td class="mono small"><%= r.supplier_invoice || '—' %></td>
+          <td class="r"><%= r.items %></td>
+          <td class="r strong"><%= fmt.rupiah(r.total) %></td>
+          <td class="small"><%= r.user_name %></td>
+          <td><span class="badge <%= r.status === 'BATAL' ? 'red' : 'green' %>"><%= r.status === 'BATAL' ? 'Batal' : 'Selesai' %></span></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <% if (!rows.length) { %><div class="empty"><%- icon('truck') %><div>Belum ada pembelian pada periode ini.</div></div><% } %>
+  </div>
+</div>

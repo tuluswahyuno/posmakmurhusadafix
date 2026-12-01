@@ -1,0 +1,101 @@
+<script>
+  window.opnameApp = function (rows) {
+    const KEY = 'hm.opname.draft';
+    let draft = {};
+    try { draft = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (_) { draft = {}; }
+    return {
+      rows: rows.map((r) => ({ ...r, physical: draft[r.id] ?? '' })),
+      q: '', onlyFilled: false, onlyDiff: false, notes: '', saving: false, confirm: false,
+      filled(r) { return r.physical !== '' && r.physical !== null; },
+      diff(r) { return this.filled(r) ? Number(r.physical) - r.stock : 0; },
+      get entered() { return this.rows.filter((r) => this.filled(r)); },
+      get diffs() { return this.entered.filter((r) => this.diff(r) !== 0); },
+      get value() { return this.diffs.reduce((s, r) => s + this.diff(r) * r.cost, 0); },
+      visible(r) {
+        const q = this.q.trim().toLowerCase();
+        if (q && !(r.name.toLowerCase().includes(q) || r.sku.toLowerCase().includes(q))) return false;
+        if (this.onlyFilled && !this.filled(r)) return false;
+        if (this.onlyDiff && this.diff(r) === 0) return false;
+        return true;
+      },
+      persist() { const d = {}; this.rows.forEach((r) => { if (this.filled(r)) d[r.id] = r.physical; }); localStorage.setItem(KEY, JSON.stringify(d)); },
+      fillSystem() { this.rows.filter((r) => this.visible(r) && !this.filled(r)).forEach((r) => { r.physical = Math.max(r.stock, 0); }); this.persist(); },
+      async clearAll() { if (!(await HM.confirm({ title: 'Kosongkan isian?', message: 'Semua angka stok fisik yang sudah diisi akan dihapus. Stok sistem tidak berubah.', tone: 'danger', confirmText: 'Ya, kosongkan' }))) return; this.rows.forEach((r) => { r.physical = ''; }); this.persist(); },
+      next(e) { const inputs = [...document.querySelectorAll('.op-in')].filter((x) => x.offsetParent); const i = inputs.indexOf(e.target); if (inputs[i + 1]) { inputs[i + 1].focus(); inputs[i + 1].select(); } },
+      async submit() {
+        for (const r of this.entered) if (!/^\d+$/.test(String(r.physical))) { HM.toast(`Stok fisik ${r.name} harus angka bulat ≥ 0.`, 'error'); return; }
+        this.saving = true;
+        try {
+          const res = await HM.api('/api/stock/opname', { method: 'POST', body: { notes: this.notes, entries: this.entered.map((r) => ({ productId: r.id, physicalQty: Number(r.physical) })) } });
+          localStorage.removeItem(KEY);
+          location.href = '/stock/opname/' + res.id;
+        } catch (e) { HM.toast(e.message, 'error'); this.saving = false; this.confirm = false; }
+      },
+    };
+  };
+</script>
+<div class="page-head">
+  <div><h1>Stok Opname</h1><div class="sub">Hitung stok fisik di rak, isi angkanya, lalu konfirmasi. Hanya barang yang diisi yang diproses. Isian tersimpan otomatis di komputer ini.</div></div>
+</div>
+<div x-data="opnameApp(<%= JSON.stringify(rows.map((r) => ({ id: r.id, sku: r.sku, name: r.name, category: r.category, stock: r.stock, cost: Number(r.cost_price) }))) %>)">
+  <div class="grid g4" style="margin-bottom:16px">
+    <div class="card stat"><div class="stat-label">Sudah dihitung</div><div class="stat-value"><span x-text="entered.length"></span><span class="small muted" style="font-weight:500"> / <%= rows.length %></span></div></div>
+    <div class="card stat"><div class="stat-label">Ada selisih</div><div class="stat-value" x-text="diffs.length"></div></div>
+    <div class="card stat"><div class="stat-label">Nilai selisih (HPP)</div><div class="stat-value" :class="value < 0 ? 'neg' : ''" x-text="HM.rp(value)"></div></div>
+    <div class="card stat" style="display:flex;flex-direction:column;justify-content:center;gap:8px">
+      <button class="btn btn-primary btn-block" @click="confirm = true" :disabled="!entered.length"><%- icon('list-checks', 'sm') %> Selesaikan opname</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="toolbar">
+      <div class="input-group grow"><%- icon('search', 'sm') %><input class="input" x-model="q" placeholder="Cari barang…"></div>
+      <label class="check small"><input type="checkbox" x-model="onlyFilled"> Sudah diisi</label>
+      <label class="check small"><input type="checkbox" x-model="onlyDiff"> Ada selisih</label>
+      <button class="btn btn-sm" @click="fillSystem()" title="Isi stok fisik = stok sistem untuk barang yang tampil & belum diisi">Isi = stok sistem</button>
+      <button class="btn btn-sm btn-ghost" @click="clearAll()">Kosongkan</button>
+    </div>
+    <div class="table-wrap scroll-y" style="max-height:calc(100vh - 330px)">
+      <table class="table compact">
+        <thead><tr><th>Kode</th><th>Barang</th><th class="r">Stok sistem</th><th class="r" style="width:130px">Stok fisik</th><th class="r">Selisih</th><th class="r">Nilai</th></tr></thead>
+        <tbody>
+          <template x-for="r in rows" :key="r.id">
+            <tr x-show="visible(r)" :style="filled(r) && diff(r) !== 0 ? 'background:#fffbea' : ''">
+              <td class="mono muted xs" x-text="r.sku"></td>
+              <td><div class="strong" x-text="r.name"></div><div class="xs muted" x-text="r.category"></div></td>
+              <td class="r" x-text="r.stock"></td>
+              <td><input class="input input-sm r op-in" type="number" min="0" step="1" x-model="r.physical" @input="persist()" @keydown.enter.prevent="next($event)"></td>
+              <td class="r strong" :class="diff(r) < 0 ? 'neg' : diff(r) > 0 ? 'up' : 'muted'" x-text="filled(r) ? (diff(r) > 0 ? '+' : '') + diff(r) : '—'"></td>
+              <td class="r small" x-text="filled(r) && diff(r) ? HM.rp(diff(r) * r.cost) : ''"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="modal-back" x-show="confirm" x-cloak @mousedown.self="confirm = false">
+    <div class="modal">
+      <div class="modal-head"><h2>Selesaikan stok opname?</h2></div>
+      <div class="modal-body">
+        <p><b x-text="entered.length"></b> barang dihitung, <b x-text="diffs.length"></b> akan disesuaikan dengan nilai selisih <b x-text="HM.rp(value)"></b>.</p>
+        <p class="small muted" style="margin-top:8px">Stok sistem diganti dengan stok fisik. Stok sistem dihitung ulang saat disimpan, jadi selesaikan opname saat tidak ada transaksi berjalan.</p>
+        <div class="field" style="margin-top:14px"><label>Catatan <span class="muted">(opsional)</span></label><input class="input" x-model="notes" maxlength="255" placeholder="Mis. Opname akhir bulan"></div>
+      </div>
+      <div class="modal-foot"><button class="btn" @click="confirm = false">Batal</button><button class="btn btn-primary" @click="submit()" :disabled="saving" x-text="saving ? 'Menyimpan…' : 'Ya, sesuaikan stok'"></button></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <div class="card-head"><h2>Riwayat opname</h2></div>
+    <table class="table compact">
+      <thead><tr><th>No.</th><th>Waktu</th><th>Oleh</th><th class="r">Dihitung</th><th class="r">Disesuaikan</th><th class="r">Nilai selisih</th><th>Catatan</th></tr></thead>
+      <tbody>
+      <% history.forEach((h) => { %>
+        <tr class="row-link" onclick="location.href='/stock/opname/<%= h.id %>'"><td><a class="mono" href="/stock/opname/<%= h.id %>"><%= h.opname_no %></a></td><td><%= fmt.datetime(h.created_at) %></td><td><%= h.user_name %></td>
+          <td class="r"><%= h.items %></td><td class="r"><%= h.changed %></td><td class="r <%= h.value < 0 ? 'neg' : '' %>"><%= fmt.rupiah(h.value) %></td><td class="small muted"><%= h.notes || '' %></td></tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <% if (!history.length) { %><div class="empty">Belum ada stok opname.</div><% } %>
+  </div>
+</div>

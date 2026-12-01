@@ -1,0 +1,31 @@
+<div class="page-head">
+  <div>
+    <h1>Buka Shift</h1>
+    <div class="sub">Hitung uang yang ada di laci sebelum mulai melayani. Angka ini menjadi <b>modal awal</b> dan dipakai saat tutup shift.</div>
+  </div>
+  <a class="btn" href="/shift/riwayat"><%- icon('history', 'sm') %> Riwayat shift</a>
+</div>
+
+<form method="post" action="/shift/open" x-data="cashCounter()" class="grid g-main" style="align-items:start">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <input type="hidden" name="next" value="<%= query.next === 'pos' ? 'pos' : '' %>">
+  <div class="card">
+    <div class="card-head"><div><h2>Hitung uang laci</h2><div class="sub">Isi jumlah lembar/keping tiap pecahan. Tekan Enter untuk pindah ke baris berikutnya.</div></div></div>
+    <div class="card-body"><%- include('../partials/cash-counter', { denoms, showTarget: false }) %></div>
+  </div>
+  <div class="stack" style="position:sticky;top:20px">
+    <div class="card shift-hero">
+      <div class="xs" style="text-transform:uppercase;letter-spacing:.08em;opacity:.75;font-weight:650">Modal awal laci</div>
+      <div class="shift-hero-val" x-text="HM.rp(total)">Rp 0</div>
+      <div class="small" style="opacity:.8"><%= user.name %> · <%= fmt.longDate(fmt.ymd()) %></div>
+    </div>
+    <div class="card">
+      <div class="card-body">
+        <div class="field"><label for="note">Catatan <span class="muted">(opsional)</span></label><input class="input" id="note" name="note" maxlength="255" placeholder="Mis. shift pagi"></div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit"><%- icon('play', 'sm') %> Buka shift</button>
+        <div class="hint" style="margin-top:10px">Laci kosong? Langsung klik <b>Buka shift</b> (modal Rp 0).</div>
+        <% if (last) { %><div class="hint">Shift terakhir: <a href="/shift/<%= last.id %>"><%= last.shift_no %></a>, ditutup <%= fmt.datetime(last.closed_at) %> dengan uang laci <%= fmt.rupiah(last.counted_cash) %>.</div><% } %>
+      </div>
+    </div>
+  </div>
+</form>

@@ -1,0 +1,266 @@
+<%
+  const d = data, T = d.today, Y = d.yesterday, M = d.month, LM = d.lastMonth, inv = d.inv, V = d.voucher;
+  const hour = new Date().getHours();
+  const greet = hour < 11 ? 'Selamat pagi' : hour < 15 ? 'Selamat siang' : hour < 18 ? 'Selamat sore' : 'Selamat malam';
+  const delta = (cur, prev) => (prev ? ((cur - prev) / Math.abs(prev)) * 100 : null);
+  const deltaBadge = (cur, prev, label) => {
+    const v = delta(cur, prev);
+    if (v === null) return `<span class="delta flat">${cur ? 'baru' : '—'}</span><span class="delta-lbl">${label}</span>`;
+    const up = v >= 0;
+    return `<span class="delta ${up ? 'up' : 'down'}">${icon(up ? 'arrow-up-right' : 'arrow-down-right', 'sm')}${fmt.num2(Math.abs(v))}%</span><span class="delta-lbl">${label}</span>`;
+  };
+  // Sparkline SVG ringan (tanpa library)
+  const spark = (vals, cls = '') => {
+    const w = 120, h = 34, n = vals.length, max = Math.max(...vals, 1), min = Math.min(...vals, 0);
+    const pts = vals.map((v, i) => [(i / (n - 1)) * w, h - 3 - ((v - min) / (max - min || 1)) * (h - 6)]);
+    const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+    return `<svg class="spark ${cls}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><path class="spark-fill" d="${line} L${w} ${h} L0 ${h} Z"/><path class="spark-line" d="${line}"/></svg>`;
+  };
+  const s14 = d.series.slice(-14);
+  const payTotal = d.payment.tunai + d.payment.qris + d.payment.voucher;
+  const payRows = [['Tunai', d.payment.tunai, '#3b5bdb'], ['QRIS / Transfer', d.payment.qris, '#22b8cf'], ['Voucher anggota', d.payment.voucher, '#d4a032']];
+  const maxTop = Math.max(1, ...d.top.map((x) => Number(x.qty)));
+  const payLabel = { TUNAI: 'Tunai', QRIS: 'QRIS', NONE: 'Voucher' };
+  const invProfit = inv.nilai_jual - inv.nilai_hpp;
+  const vUse = V.issuedThisMonth ? Math.min(100, (V.usedThisMonth / V.issuedThisMonth) * 100) : 0;
+%>
+<div class="page-head">
+  <div>
+    <h1><%= greet %>, <%= user.name.split(' ')[0] %></h1>
+    <div class="sub"><%= fmt.longDate(fmt.ymd()) %> · diperbarui <%= fmt.time(new Date()) %> WIB</div>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/reports/penjualan?preset=month"><%- icon('chart-column', 'sm') %> Laporan</a>
+    <a class="btn" href="/purchases/new"><%- icon('truck', 'sm') %> Input Pembelian</a>
+    <a class="btn btn-primary" href="/pos"><%- icon('scan-barcode', 'sm') %> Buka Kasir</a>
+  </div>
+</div>
+
+<% if (d.voucherDue) { %>
+  <div class="alert warn" style="align-items:center">
+    <%- icon('ticket') %>
+    <span style="flex:1"><% if (d.voucherDue.early) { %><b>Voucher <%= fmt.periodLabel(d.voucherDue.period) %> sudah bisa diterbitkan.</b> Terbitkan sekarang agar tidak lupa — anggota bisa memakainya mulai 1 <%= fmt.periodLabel(d.voucherDue.period) %>.<% } else { %><b>Voucher anggota periode <%= fmt.periodLabel(d.voucherDue.period) %> belum diterbitkan.</b> Terbitkan agar anggota bisa memakainya di kasir.<% } %></span>
+    <a class="btn btn-sm btn-primary" href="/vouchers">Terbitkan sekarang</a>
+  </div>
+<% } %>
+<!-- ============ KPI ============ -->
+<div class="grid g4 kpis">
+  <div class="card kpi hero">
+    <div class="kpi-top"><span class="kpi-label">Penjualan hari ini</span><%- spark(s14.map((x) => x.omzet), 'light') %></div>
+    <div class="kpi-value"><%= fmt.rupiah(T.omzet) %></div>
+    <div class="kpi-foot"><%- deltaBadge(T.omzet, Y.omzet, 'vs kemarin ' + fmt.rupiah(Y.omzet)) %></div>
+  </div>
+  <div class="card kpi">
+    <div class="kpi-top"><span class="kpi-label">Laba kotor hari ini</span><%- spark(s14.map((x) => x.laba), 'gold') %></div>
+    <div class="kpi-value"><%= fmt.rupiah(T.laba) %></div>
+    <div class="kpi-foot"><%- deltaBadge(T.laba, Y.laba, 'margin ' + fmt.num2(T.margin) + '%') %></div>
+  </div>
+  <div class="card kpi">
+    <div class="kpi-top"><span class="kpi-label">Transaksi hari ini</span><%- spark(s14.map((x) => x.trx)) %></div>
+    <div class="kpi-value"><%= fmt.num(T.trx) %> <span class="kpi-unit">trx · <%= fmt.num(T.items) %> item</span></div>
+    <div class="kpi-foot"><span class="delta-lbl" style="margin:0">Rata-rata belanja <b><%= fmt.rupiah(T.basket) %></b></span></div>
+  </div>
+  <div class="card kpi">
+    <div class="kpi-top"><span class="kpi-label">Bulan berjalan</span><span class="kpi-chip"><%= fmt.BULAN[new Date().getMonth()] %></span></div>
+    <div class="kpi-value"><%= fmt.rupiah(M.omzet) %></div>
+    <div class="kpi-foot"><%- deltaBadge(M.omzet, LM.omzet, 'vs periode sama bulan lalu') %></div>
+  </div>
+</div>
+
+<!-- ============ Tren & komposisi ============ -->
+<div class="grid g-main" style="margin-top:16px">
+  <div class="card">
+    <div class="card-head">
+      <div><h2>Tren 30 hari</h2><div class="sub">Penjualan harian & laba kotor · total <%= fmt.rupiah(d.series.reduce((s, x) => s + x.omzet, 0)) %></div></div>
+      <div class="legend"><span><i style="background:#3b5bdb"></i>Penjualan</span><span><i style="background:#d4a032"></i>Laba kotor</span></div>
+    </div>
+    <div class="card-body"><div class="chart-box"><canvas id="trendChart" aria-label="Grafik penjualan 30 hari"></canvas></div></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><div><h2>Komposisi pembayaran</h2><div class="sub">Bulan ini</div></div></div>
+    <div class="card-body">
+      <div class="donut-wrap">
+        <canvas id="payChart" aria-label="Komposisi pembayaran"></canvas>
+        <div class="donut-center"><div class="xs muted">Total</div><div class="strong"><%= fmt.rupiah(payTotal) %></div></div>
+      </div>
+      <div class="pay-legend">
+        <% payRows.forEach(([l, v, c]) => { %>
+          <div class="pay-row">
+            <span class="sw" style="background:<%= c %>"></span><span><%= l %></span>
+            <span class="muted small" style="margin-left:auto"><%= payTotal ? fmt.num2(v / payTotal * 100) : 0 %>%</span>
+            <span class="strong small" style="min-width:96px;text-align:right"><%= fmt.rupiah(v) %></span>
+          </div>
+        <% }) %>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Jam ramai & terlaris ============ -->
+<div class="grid g2" style="margin-top:16px">
+  <div class="card">
+    <div class="card-head">
+      <div><h2>Jam ramai</h2><div class="sub">Hari ini dibanding rata-rata 7 hari terakhir<%= d.peak.avg ? ' · puncak pukul ' + String(d.peak.h).padStart(2, '0') + '.00' : '' %></div></div>
+      <div class="legend"><span><i style="background:#3b5bdb"></i>Hari ini</span><span><i style="background:#c9d1ec"></i>Rata-rata</span></div>
+    </div>
+    <div class="card-body"><div class="chart-box" style="height:240px"><canvas id="hourChart" aria-label="Penjualan per jam"></canvas></div></div>
+  </div>
+  <div class="card">
+    <div class="card-head">
+      <div><h2>Terlaris bulan ini</h2><div class="sub">Jumlah terjual, omzet & laba</div></div>
+      <a class="btn btn-sm" href="/reports/barang?preset=month">Semua</a>
+    </div>
+    <% if (!d.top.length) { %>
+      <div class="empty"><%- icon('package') %><div>Belum ada penjualan bulan ini.</div></div>
+    <% } else { %>
+      <table class="table compact top-table">
+        <thead><tr><th style="width:36px">#</th><th>Barang</th><th class="r">Terjual</th><th class="r">Omzet</th><th class="r">Laba</th></tr></thead>
+        <tbody>
+        <% d.top.forEach((x, i) => { %>
+          <tr>
+            <td><span class="rank <%= i < 3 ? 'top' : '' %>"><%= i + 1 %></span></td>
+            <td><div class="strong small ellipsis"><%= x.name %></div><div class="bar"><span style="width:<%= (Number(x.qty) / maxTop * 100).toFixed(1) %>%"></span></div></td>
+            <td class="r strong"><%= fmt.num(x.qty) %></td>
+            <td class="r small"><%= fmt.rupiah(x.omzet) %></td>
+            <td class="r small"><%= fmt.rupiah(x.laba) %><div class="xs muted"><%= fmt.num2(x.omzet ? x.laba / x.omzet * 100 : 0) %>%</div></td>
+          </tr>
+        <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+  </div>
+</div>
+
+<!-- ============ Persediaan, voucher, aktivitas ============ -->
+<div class="grid g3" style="margin-top:16px">
+  <div class="card">
+    <div class="card-head"><div><h2>Persediaan</h2><div class="sub"><%= fmt.num(inv.sku) %> barang aktif</div></div><a class="btn btn-sm" href="/stock">Cek stok</a></div>
+    <div class="card-body">
+      <div class="mini-stats">
+        <div><div class="xs muted">Nilai stok (HPP)</div><div class="strong"><%= fmt.rupiah(inv.nilai_hpp) %></div></div>
+        <div><div class="xs muted">Potensi laba</div><div class="strong" style="color:var(--green)"><%= fmt.rupiah(invProfit) %></div></div>
+      </div>
+      <div class="stock-bar" title="Tersedia / menipis / habis">
+        <span style="flex:<%= Math.max(inv.tersedia - inv.menipis, 0) %>;background:#3b5bdb"></span>
+        <span style="flex:<%= inv.menipis %>;background:#f59f00"></span>
+        <span style="flex:<%= inv.habis %>;background:#e03131"></span>
+      </div>
+      <div class="stock-legend">
+        <span><i style="background:#3b5bdb"></i>Aman <b><%= inv.tersedia - inv.menipis %></b></span>
+        <span><i style="background:#f59f00"></i>Menipis <b><%= inv.menipis %></b></span>
+        <span><i style="background:#e03131"></i>Habis <b><%= inv.habis %></b></span>
+      </div>
+    </div>
+    <% if (d.low.length) { %>
+      <div class="list-head">Perlu dibeli</div>
+      <% d.low.forEach((p) => { %>
+        <a class="list-row link" href="/products/<%= p.id %>">
+          <div style="flex:1;min-width:0"><div class="small strong ellipsis"><%= p.name %></div><div class="xs muted"><%= p.sku %></div></div>
+          <span class="badge <%= p.stock <= 0 ? 'red' : 'amber' %>"><%= p.stock <= 0 ? 'Habis' : 'Sisa ' + p.stock %></span>
+        </a>
+      <% }) %>
+      <div class="card-foot small"><a href="/reports/stok-menipis">Lihat semua (<%= inv.habis + inv.menipis %>) →</a></div>
+    <% } %>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><div><h2>Voucher anggota</h2><div class="sub"><%= fmt.num(V.activeMembers) %> anggota aktif</div></div><a class="btn btn-sm" href="/vouchers">Kelola</a></div>
+    <div class="card-body">
+      <div class="voucher-hero">
+        <div><div class="xs" style="opacity:.8">Voucher aktif beredar</div><div class="vh-val"><%= fmt.num(V.active) %> <span>lembar</span></div><div class="xs" style="opacity:.85"><%= fmt.rupiah(V.activeValue) %> · <%= fmt.num(V.holders) %> anggota</div></div>
+        <%- icon('ticket', 'lg') %>
+      </div>
+      <div class="mini-stats" style="margin-top:14px">
+        <div><div class="xs muted">Dipakai bulan ini</div><div class="strong"><%= fmt.num(V.usedThisMonth) %> lbr</div><div class="xs muted"><%= fmt.rupiah(V.valueThisMonth) %></div></div>
+        <div><div class="xs muted">Anggota belanja</div><div class="strong"><%= fmt.num(V.shoppersThisMonth) %></div><div class="xs muted">bulan ini</div></div>
+      </div>
+      <div style="margin-top:14px">
+        <div class="small" style="display:flex;justify-content:space-between"><span class="muted">Pemakaian voucher bulan ini</span><b><%= fmt.num2(vUse) %>%</b></div>
+        <div class="bar" style="height:8px"><span style="width:<%= vUse.toFixed(1) %>%;background:#d4a032"></span></div>
+        <div class="xs muted" style="margin-top:4px"><%= fmt.num(V.usedThisMonth) %> dipakai dari <%= fmt.num(V.issuedThisMonth) %> terbit periode ini<%= V.forfeitThisMonth ? ' · hangus ' + fmt.rupiah(V.forfeitThisMonth) : '' %></div>
+      </div>
+      <% if (V.expiring) { %>
+        <div class="alert warn small" style="margin:14px 0 0"><%- icon('triangle-alert', 'sm') %><span><b><%= V.expiring %></b> voucher milik <%= V.expiringMembers %> anggota hangus dalam 30 hari.</span></div>
+      <% } else if (!V.active) { %>
+        <div class="alert info small" style="margin:14px 0 0"><%- icon('calendar', 'sm') %><span>Voucher terbit otomatis setiap tanggal 1 mulai <%= fmt.periodLabel(store.voucher_start_period) %>.</span></div>
+      <% } %>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><div><h2>Aktivitas terbaru</h2><div class="sub">Transaksi terakhir</div></div><a class="btn btn-sm" href="/sales">Riwayat</a></div>
+    <% if (!d.recent.length) { %><div class="empty"><%- icon('receipt') %><div>Belum ada transaksi.</div></div><% } %>
+    <% d.recent.forEach((s) => { %>
+      <a class="list-row link" href="/sales/<%= s.id %>">
+        <span class="act-icon <%= s.status === 'VOID' ? 'void' : s.voucher_count ? 'gold' : '' %>"><%- icon(s.status === 'VOID' ? 'ban' : s.voucher_count ? 'ticket' : 'receipt', 'sm') %></span>
+        <div style="flex:1;min-width:0">
+          <div class="small strong ellipsis"><%= s.member_name || 'Pelanggan umum' %></div>
+          <div class="xs muted"><%= fmt.time(s.created_at) %> · <%= s.cashier %> · <%= fmt.num(s.items) %> item · <%= payLabel[s.pay_method] %></div>
+        </div>
+        <div class="r small strong <%= s.status === 'VOID' ? 'muted' : '' %>" style="<%= s.status === 'VOID' ? 'text-decoration:line-through' : '' %>"><%= fmt.rupiah(s.subtotal) %></div>
+      </a>
+    <% }) %>
+    <% if (d.cashiers.length) { %>
+      <div class="list-head">Kasir hari ini</div>
+      <% d.cashiers.forEach((c) => { %>
+        <div class="list-row"><span class="avatar" style="width:26px;height:26px;font-size:11px;background:var(--brand-50);color:var(--brand)"><%= c.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('') %></span>
+          <div style="flex:1" class="small"><%= c.name %> <span class="muted">· <%= c.trx %> trx</span></div><div class="small strong"><%= fmt.rupiah(c.omzet) %></div></div>
+      <% }) %>
+    <% } %>
+  </div>
+</div>
+
+<script src="/vendor/chart.js"></script>
+<script>
+  (function () {
+    const series = <%- JSON.stringify(d.series) %>;
+    const hours = <%- JSON.stringify(d.hours) %>;
+    const pay = <%- JSON.stringify(payRows.map(([l, v, c]) => ({ l, v, c }))) %>;
+    Chart.defaults.font.family = getComputedStyle(document.documentElement).getPropertyValue('--font');
+    Chart.defaults.color = '#7a8199';
+    const money = (v) => v >= 1e6 ? (v / 1e6).toLocaleString('id-ID') + ' jt' : v >= 1e3 ? (v / 1e3).toLocaleString('id-ID') + ' rb' : v;
+    const yAxis = { beginAtZero: true, suggestedMax: 100000, grid: { color: '#eef0f5' }, border: { display: false }, ticks: { precision: 0, callback: money } };
+    const tip = { callbacks: { label: (c) => ' ' + c.dataset.label + ': ' + HM.rp(c.parsed.y) } };
+
+    const ctx = document.getElementById('trendChart').getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 0, 280);
+    grad.addColorStop(0, 'rgba(59, 91, 219, .28)'); grad.addColorStop(1, 'rgba(59, 91, 219, 0)');
+    new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: series.map((s) => s.d.slice(8, 10) + '/' + s.d.slice(5, 7)),
+        datasets: [
+          { label: 'Penjualan', data: series.map((s) => s.omzet), borderColor: '#3b5bdb', backgroundColor: grad, fill: true, tension: .35, borderWidth: 2.2, pointRadius: 0, pointHoverRadius: 4 },
+          { label: 'Laba kotor', data: series.map((s) => s.laba), borderColor: '#d4a032', backgroundColor: '#d4a032', borderDash: [5, 4], tension: .35, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4 },
+        ],
+      },
+      options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { display: false }, tooltip: tip },
+        scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 14 } }, y: yAxis } },
+    });
+
+    const total = pay.reduce((s, p) => s + p.v, 0);
+    new Chart(document.getElementById('payChart'), {
+      type: 'doughnut',
+      data: { labels: pay.map((p) => p.l), datasets: [{ data: total ? pay.map((p) => p.v) : [1], backgroundColor: total ? pay.map((p) => p.c) : ['#eceef4'], borderWidth: 0, hoverOffset: 4 }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '74%', plugins: { legend: { display: false }, tooltip: { enabled: !!total, callbacks: { label: (c) => ' ' + c.label + ': ' + HM.rp(c.parsed) } } } },
+    });
+
+    const used = hours.filter((h) => h.today || h.avg).map((h) => h.h);
+    const from = Math.min(6, ...used), to = Math.max(21, ...used);
+    const hs = hours.filter((h) => h.h >= from && h.h <= to);
+    new Chart(document.getElementById('hourChart'), {
+      type: 'bar',
+      data: {
+        labels: hs.map((h) => String(h.h).padStart(2, '0')),
+        datasets: [
+          { label: 'Rata-rata 7 hari', data: hs.map((h) => h.avg), backgroundColor: '#c9d1ec', borderRadius: 4, maxBarThickness: 18 },
+          { label: 'Hari ini', data: hs.map((h) => h.today), backgroundColor: '#3b5bdb', borderRadius: 4, maxBarThickness: 18 },
+        ],
+      },
+      options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { title: (i) => 'Pukul ' + i[0].label + '.00', label: tip.callbacks.label } } },
+        scales: { x: { grid: { display: false } }, y: yAxis } },
+    });
+  })();
+</script>

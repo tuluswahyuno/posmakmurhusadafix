@@ -1,0 +1,48 @@
+<%
+  const ok = rows.filter((r) => r.status === 'SELESAI');
+  const total = ok.reduce((s, r) => s + Number(r.subtotal), 0);
+  const payLabel = { TUNAI: 'Tunai', QRIS: 'QRIS/Transfer', NONE: 'Voucher' };
+%>
+<div class="page-head">
+  <div>
+    <h1>Riwayat Transaksi</h1>
+    <div class="sub"><%= user.role === 'ADMIN' ? 'Semua transaksi penjualan' : 'Transaksi yang Anda layani' %> · <%= fmt.longDate(period.from) %><%= period.from !== period.to ? ' – ' + fmt.longDate(period.to) : '' %></div>
+  </div>
+  <a class="btn btn-primary" href="/pos"><%- icon('scan-barcode', 'sm') %> Buka Kasir</a>
+</div>
+
+<div class="grid g3" style="margin-bottom:16px">
+  <div class="card stat"><div class="stat-label">Transaksi selesai</div><div class="stat-value"><%= fmt.num(ok.length) %></div></div>
+  <div class="card stat"><div class="stat-label">Total penjualan</div><div class="stat-value"><%= fmt.rupiah(total) %></div></div>
+  <div class="card stat"><div class="stat-label">Dibatalkan</div><div class="stat-value"><%= fmt.num(rows.length - ok.length) %></div></div>
+</div>
+
+<div class="card">
+  <div class="toolbar">
+    <%- include('../partials/period', { period, extraParams: q ? { q } : {} }) %>
+    <form method="get" action="/sales" class="grow" style="display:flex;gap:6px;justify-content:flex-end">
+      <input type="hidden" name="preset" value="<%= period.preset %>"><input type="hidden" name="from" value="<%= period.from %>"><input type="hidden" name="to" value="<%= period.to %>">
+      <div class="input-group" style="max-width:280px;width:100%"><%- icon('search', 'sm') %><input class="input input-sm" name="q" value="<%= q %>" placeholder="No. transaksi / nama anggota"></div>
+    </form>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>No. Transaksi</th><th>Waktu</th><th>Kasir</th><th>Anggota</th><th class="r">Item</th><th>Bayar</th><th class="r">Total</th><th>Status</th></tr></thead>
+      <tbody>
+      <% rows.forEach((r) => { %>
+        <tr class="row-link" onclick="location.href='/sales/<%= r.id %>'">
+          <td><a class="mono strong" href="/sales/<%= r.id %>"><%= r.invoice_no %></a></td>
+          <td class="nowrap"><%= fmt.datetime(r.created_at) %></td>
+          <td><%= r.cashier %></td>
+          <td><%= r.member_name || '—' %></td>
+          <td class="r"><%= fmt.num(r.items) %></td>
+          <td><%= payLabel[r.pay_method] %><% if (r.voucher_count > 0 && r.pay_method !== 'NONE') { %> <span class="badge gold"><%- icon('ticket', 'sm') %> <%= r.voucher_count %></span><% } else if (r.pay_method === 'NONE') { %> <span class="badge gold"><%= r.voucher_count %> lbr</span><% } %></td>
+          <td class="r strong"><%= fmt.rupiah(r.subtotal) %></td>
+          <td><% if (r.status === 'VOID') { %><span class="badge red">Void</span><% } else { %><span class="badge green">Selesai</span><% } %></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <% if (!rows.length) { %><div class="empty"><%- icon('receipt') %><div>Belum ada transaksi pada periode ini.</div></div><% } %>
+  </div>
+</div>

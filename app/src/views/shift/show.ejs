@@ -1,0 +1,98 @@
+<%
+  const V = sh.view;
+  const open = sh.status === 'BUKA';
+  const diffCls = V.difference === 0 ? 'ok' : V.difference > 0 ? 'over' : 'under';
+  const isAdmin = user.role === 'ADMIN';
+  const det = (d) => (d && d.counts) ? d : { counts: {}, other: 0 };
+  const od = det(sh.opening_detail), cd = det(sh.closing_detail);
+  const hasDenoms = Object.keys(od.counts).length || Object.keys(cd.counts).length || od.other || cd.other;
+%>
+<div class="page-head">
+  <div>
+    <div class="crumb"><a href="/shift/riwayat">Riwayat shift</a> <%- icon('chevron-right', 'sm') %> Detail</div>
+    <h1><%= sh.shift_no %> <span class="badge <%= open ? 'green' : '' %>" style="vertical-align:middle"><%= open ? 'Sedang buka' : 'Ditutup' %></span></h1>
+    <div class="sub"><%= sh.cashier_name %> · <%= fmt.datetime(sh.opened_at) %><%= sh.closed_at ? ' – ' + fmt.datetime(sh.closed_at) : '' %></div>
+  </div>
+  <div class="actions">
+    <% if (!open) { %>
+      <a class="btn" href="/shift/<%= sh.id %>/struk" target="_blank"><%- icon('printer', 'sm') %> Cetak struk</a>
+      <a class="btn btn-primary" href="/pdf/shift/<%= sh.id %>" target="_blank"><%- icon('file-down', 'sm') %> Laporan PDF (A4)</a>
+    <% } %>
+    <% if (open && (isAdmin || sh.user_id === user.id)) { %>
+      <a class="btn btn-primary" href="<%= sh.user_id === user.id ? '/shift' : '#tutup' %>"><%- icon('lock', 'sm') %> Tutup shift</a>
+    <% } %>
+  </div>
+</div>
+
+<% if (justClosed) { %>
+  <div class="alert success"><%- icon('circle-check') %><span>Shift berhasil ditutup. Struk laporan sedang dicetak. Serahkan uang laci beserta struk/laporan ke admin.</span></div>
+  <iframe src="/shift/<%= sh.id %>/struk" style="position:fixed;width:0;height:0;border:0" title="cetak"></iframe>
+<% } %>
+<% if (sh.changedAfterClose) { %>
+  <div class="alert warn"><%- icon('triangle-alert') %><span>Ada transaksi shift ini yang dibatalkan (void) setelah shift ditutup. Angka laporan di bawah adalah angka saat tutup shift.</span></div>
+<% } %>
+
+<div class="grid g-main" style="align-items:start">
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h2>Rekonsiliasi laci</h2></div>
+      <div class="card-body">
+        <div class="recon big">
+          <div><span>Modal awal</span><b><%= fmt.rupiah(sh.opening_cash) %></b></div>
+          <div><span>+ Penjualan tunai</span><b><%= fmt.rupiah(V.cash) %></b></div>
+          <div class="eq"><span>Seharusnya di laci</span><b><%= fmt.rupiah(V.expected) %></b></div>
+          <% if (!open) { %>
+            <div><span>Uang dihitung saat tutup</span><b><%= fmt.rupiah(V.counted) %></b></div>
+            <div class="res <%= diffCls %>"><span><%= V.difference === 0 ? 'Selisih — cocok' : V.difference > 0 ? 'Selisih (lebih)' : 'Selisih (kurang)' %></span><b><%= V.difference > 0 ? '+' : V.difference < 0 ? '−' : '' %><%= fmt.rupiah(Math.abs(V.difference)) %></b></div>
+          <% } %>
+        </div>
+        <% if (sh.closing_note) { %><div class="alert info small" style="margin:14px 0 0"><%- icon('info', 'sm') %><span>Catatan: <%= sh.closing_note %></span></div><% } %>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h2>Transaksi</h2><div class="sub"><%= V.trx %> selesai<%= V.voids ? ' · ' + V.voids + ' void' : '' %></div></div></div>
+      <%- include('_sales', { sales: sh.sales }) %>
+    </div>
+  </div>
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h2>Ringkasan penjualan</h2></div>
+      <div class="card-body">
+        <dl class="kv">
+          <dt>Tunai</dt><dd><%= fmt.rupiah(V.cash) %></dd>
+          <dt>QRIS / Transfer</dt><dd><%= fmt.rupiah(V.qris) %></dd>
+          <dt>Voucher anggota</dt><dd><%= fmt.rupiah(V.voucher) %></dd>
+          <dt>Total penjualan</dt><dd class="strong"><%= fmt.rupiah(V.total) %></dd>
+          <dt>Transaksi</dt><dd><%= V.trx %><%= V.voids ? ' (+' + V.voids + ' void)' : '' %></dd>
+          <% if (!open) { %><dt>Ditutup oleh</dt><dd><%= sh.closed_by_name %><%= sh.closed_by !== sh.user_id ? ' (admin)' : '' %></dd><% } %>
+        </dl>
+      </div>
+    </div>
+    <% if (hasDenoms) { %>
+      <div class="card">
+        <div class="card-head"><h2>Rincian pecahan</h2></div>
+        <table class="table compact">
+          <thead><tr><th>Pecahan</th><th class="r">Awal</th><th class="r">Akhir</th></tr></thead>
+          <tbody>
+          <% denoms.forEach((d) => { const a = od.counts[d.value] || 0, b = cd.counts[d.value] || 0; if (!a && !b) return; %>
+            <tr><td>Rp <%= d.label %></td><td class="r"><%= a || '—' %></td><td class="r"><%= b || '—' %></td></tr>
+          <% }) %>
+          <% if (od.other || cd.other) { %><tr><td>Lainnya</td><td class="r"><%= od.other ? fmt.rupiah(od.other) : '—' %></td><td class="r"><%= cd.other ? fmt.rupiah(cd.other) : '—' %></td></tr><% } %>
+          </tbody>
+          <tfoot><tr><td>Total</td><td class="r"><%= fmt.rupiah(sh.opening_cash) %></td><td class="r"><%= open ? '—' : fmt.rupiah(V.counted) %></td></tr></tfoot>
+        </table>
+      </div>
+    <% } %>
+    <% if (open && isAdmin && sh.user_id !== user.id) { %>
+      <div class="card" id="tutup" x-data="cashCounter({ target: <%= V.expected %> })">
+        <div class="card-head"><div><h2>Tutup shift kasir ini</h2><div class="sub">Gunakan jika kasir lupa menutup shift. Hitung uang laci terlebih dahulu.</div></div></div>
+        <form method="post" action="/shift/<%= sh.id %>/close" class="card-body" data-confirm="Shift <%= sh.shift_no %> milik <%= sh.cashier_name %> akan ditutup oleh admin." data-confirm-title="Tutup shift kasir?" data-confirm-ok="Tutup shift">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <%- include('../partials/cash-counter', { denoms, showTarget: true }) %>
+          <div class="field" style="margin-top:12px"><label>Catatan</label><textarea class="input" name="note" rows="2" maxlength="255" :required="diff !== 0" placeholder="Wajib jika ada selisih"></textarea></div>
+          <button class="btn btn-primary btn-block" type="submit"><%- icon('lock', 'sm') %> Tutup shift</button>
+        </form>
+      </div>
+    <% } %>
+  </div>
+</div>

@@ -1,0 +1,61 @@
+<div class="page-head">
+  <div><h1>Pengguna</h1><div class="sub">Akun admin & kasir. Password baru wajib diganti saat login pertama.</div></div>
+</div>
+<div class="grid g-main" x-data="{ edit: null, reset: null }">
+  <div class="card">
+    <table class="table">
+      <thead><tr><th>Nama</th><th>Username</th><th>Peran</th><th>Login terakhir</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      <% rows.forEach((u) => { %>
+        <tr>
+          <td class="strong"><%= u.name %><% if (u.id === user.id) { %> <span class="badge blue">Anda</span><% } %></td>
+          <td class="mono">@<%= u.username %></td>
+          <td><span class="badge <%= u.role === 'ADMIN' ? 'green' : '' %>"><%= u.role === 'ADMIN' ? 'Admin' : 'Kasir' %></span></td>
+          <td class="small"><%= u.last_login_at ? fmt.datetime(u.last_login_at) : '—' %></td>
+          <td><span class="badge <%= u.is_active ? 'green' : 'red' %>"><%= u.is_active ? 'Aktif' : 'Nonaktif' %></span><% if (u.must_change_password) { %> <span class="badge amber" title="Belum mengganti password awal">Password awal</span><% } %></td>
+          <td class="actions-cell">
+            <button class="btn btn-sm btn-ghost" @click="edit = <%= JSON.stringify({ id: u.id, name: u.name, role: u.role, is_active: !!u.is_active }) %>"><%- icon('pencil', 'sm') %></button>
+            <button class="btn btn-sm btn-ghost" @click="reset = <%= JSON.stringify({ id: u.id, username: u.username }) %>" title="Reset password"><%- icon('rotate-ccw', 'sm') %></button>
+          </td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Tambah pengguna</h2></div>
+    <form method="post" action="/users" class="card-body">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="field"><label for="uname">Nama</label><input class="input" id="uname" name="name" required maxlength="100"></div>
+      <div class="field"><label for="uuser">Username</label><input class="input" id="uuser" name="username" required minlength="3" maxlength="50" pattern="[a-zA-Z0-9._\-]+" autocapitalize="none"><div class="hint">Huruf, angka, titik, minus, garis bawah.</div></div>
+      <div class="field"><label for="urole">Peran</label><select class="select" id="urole" name="role"><option value="KASIR">Kasir</option><option value="ADMIN">Admin</option></select></div>
+      <div class="field"><label for="upass">Password awal</label><input class="input" id="upass" name="password" type="password" required minlength="8" autocomplete="new-password"><div class="hint">Minimal 8 karakter. Berikan ke pengguna, lalu mereka wajib menggantinya.</div></div>
+      <button class="btn btn-primary" type="submit"><%- icon('user-plus', 'sm') %> Tambah</button>
+    </form>
+  </div>
+
+  <div class="modal-back" x-show="edit" x-cloak @mousedown.self="edit = null">
+    <template x-if="edit">
+      <form class="modal" method="post" :action="'/users/' + edit.id">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="modal-head"><h2>Ubah pengguna</h2></div>
+        <div class="modal-body">
+          <div class="field"><label>Nama</label><input class="input" name="name" x-model="edit.name" required maxlength="100"></div>
+          <div class="field"><label>Peran</label><select class="select" name="role" x-model="edit.role"><option value="KASIR">Kasir</option><option value="ADMIN">Admin</option></select></div>
+          <label class="check"><input type="checkbox" name="is_active" value="1" x-model="edit.is_active"> Akun aktif</label>
+        </div>
+        <div class="modal-foot"><button type="button" class="btn" @click="edit = null">Batal</button><button class="btn btn-primary" type="submit">Simpan</button></div>
+      </form>
+    </template>
+  </div>
+  <div class="modal-back" x-show="reset" x-cloak @mousedown.self="reset = null">
+    <template x-if="reset">
+      <form class="modal" method="post" :action="'/users/' + reset.id + '/reset'">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="modal-head"><h2>Reset password <span class="mono" x-text="'@' + reset.username"></span></h2></div>
+        <div class="modal-body"><div class="field"><label>Password baru</label><input class="input" name="password" type="password" required minlength="8" autocomplete="new-password"></div><p class="small muted">Pengguna wajib mengganti password ini saat login berikutnya.</p></div>
+        <div class="modal-foot"><button type="button" class="btn" @click="reset = null">Batal</button><button class="btn btn-primary" type="submit">Reset</button></div>
+      </form>
+    </template>
+  </div>
+</div>

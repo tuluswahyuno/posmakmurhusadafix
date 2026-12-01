@@ -1,0 +1,21 @@
+<%
+  /* Ukuran kertas thermal: lebar = setelan (58/80 mm), tinggi = mengikuti panjang isi struk.
+     Chrome tidak mengenal "size: 80mm auto", sehingga tinggi dihitung lewat JavaScript
+     agar struk tidak diperkecil dan tidak ada kertas kosong panjang. Parameter: w (mm), autoprint */
+%>
+<style id="thermal-page">@page { size: <%= w %>mm 200mm; margin: 0; }</style>
+<script>
+  (function () {
+    function fitPage() {
+      var paper = document.querySelector('.paper');
+      var px = Math.ceil(paper.getBoundingClientRect().height);
+      var mm = Math.ceil(px * 25.4 / 96) + 4; // +4mm ruang sobek
+      document.getElementById('thermal-page').textContent = '@page { size: <%= w %>mm ' + mm + 'mm; margin: 0; }';
+    }
+    window.addEventListener('load', function () {
+      fitPage();
+      <% if (autoprint) { %>setTimeout(function () { window.focus(); window.print(); }, 150);<% } %>
+    });
+    window.addEventListener('beforeprint', fitPage);
+  })();
+</script>

@@ -1,0 +1,48 @@
+<%
+  const isAdmin = user.role === 'ADMIN';
+  const habis = rows.filter((r) => r.stock <= 0).length;
+  const tipis = rows.filter((r) => r.stock > 0 && r.stock <= r.min_stock).length;
+%>
+<div class="page-head">
+  <div><h1>Cek Stok</h1><div class="sub"><%= rows.length %> barang aktif · <%= habis %> habis · <%= tipis %> menipis</div></div>
+  <div class="actions">
+    <% if (isAdmin) { %><a class="btn" href="/stock/adjust"><%- icon('pencil', 'sm') %> Penyesuaian</a><a class="btn" href="/stock/opname"><%- icon('clipboard-list', 'sm') %> Stok Opname</a><% } %>
+  </div>
+</div>
+<%- include('../partials/print-head', { docTitle: 'Lembar Stok Barang', docSub: 'Per ' + fmt.datetime(new Date()),
+  meta: [['Barang aktif', fmt.num(rows.length)], ['Habis', fmt.num(habis)], ['Menipis', fmt.num(tipis)], ['Kegunaan', 'Cek stok / hitung fisik opname']] }) %>
+<div class="card" x-data="{ q: '', cat: '', st: '',
+  show(el) { const d = el.dataset; return (!this.q || d.s.includes(this.q.trim().toLowerCase())) && (!this.cat || d.cat === this.cat) && (!this.st || d.st === this.st); } }">
+  <div class="toolbar">
+    <div class="input-group grow"><%- icon('search', 'sm') %><input class="input" x-model="q" placeholder="Cari nama, kode, atau scan barcode…" autofocus></div>
+    <select class="select" style="width:auto" x-model="cat"><option value="">Semua kategori</option><% categories.forEach((c) => { %><option><%= c.name %></option><% }) %></select>
+    <div class="seg">
+      <button type="button" :class="{ on: st === '' }" @click="st = ''">Semua</button>
+      <button type="button" :class="{ on: st === 'habis' }" @click="st = 'habis'">Habis</button>
+      <button type="button" :class="{ on: st === 'tipis' }" @click="st = 'tipis'">Menipis</button>
+      <button type="button" :class="{ on: st === 'aman' }" @click="st = 'aman'">Aman</button>
+    </div>
+    <a class="btn" :href="'/pdf/stock?' + new URLSearchParams({ cat, st: st === 'aman' ? '' : st })" target="_blank" title="Lembar stok untuk cek / hitung fisik (mengikuti filter kategori & status)"><%- icon('file-down', 'sm') %> Lembar stok PDF</a>
+  </div>
+  <div class="table-wrap scroll-y" style="max-height:calc(100vh - 230px)">
+    <table class="table">
+      <thead><tr><th>Kode</th><th>Barang</th><th>Kategori</th><th class="r">Harga jual</th><% if (isAdmin) { %><th class="r">HPP</th><% } %><th class="r">Stok</th><th class="r">Min.</th><th>Status</th><th class="count-col">Fisik</th></tr></thead>
+      <tbody>
+      <% rows.forEach((p) => { const st = p.stock <= 0 ? 'habis' : p.stock <= p.min_stock ? 'tipis' : 'aman'; %>
+        <tr x-show="show($el)" data-s="<%= (p.sku + ' ' + p.name + ' ' + (p.barcodes || '')).toLowerCase() %>" data-cat="<%= p.category %>" data-st="<%= st %>">
+          <td class="mono muted"><%= p.sku %></td>
+          <td class="strong"><% if (isAdmin) { %><a href="/products/<%= p.id %>" style="color:inherit"><%= p.name %></a><% } else { %><%= p.name %><% } %></td>
+          <td><%= p.category %></td>
+          <td class="r"><%= fmt.rupiah(p.sell_price) %></td>
+          <% if (isAdmin) { %><td class="r muted"><%= fmt.rupiah(p.cost_price) %></td><% } %>
+          <td class="r strong" style="font-size:15px"><%= fmt.num(p.stock) %> <span class="xs muted" style="font-weight:500"><%= p.unit %></span></td>
+          <td class="r muted"><%= p.min_stock %></td>
+          <td><span class="badge <%= st === 'habis' ? 'red' : st === 'tipis' ? 'amber' : 'green' %>"><span class="dot"></span><%= st === 'habis' ? 'Habis' : st === 'tipis' ? 'Menipis' : 'Aman' %></span></td>
+          <td class="count-col"></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+<%- include('../partials/print-foot', { signs: [['Petugas hitung', ''], ['Mengetahui', '']] }) %>

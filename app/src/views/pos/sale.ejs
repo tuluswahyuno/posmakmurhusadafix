@@ -1,0 +1,78 @@
+<% const payLabel = { TUNAI: 'Tunai', QRIS: 'QRIS / Transfer', NONE: 'Voucher (lunas)' }; const isAdmin = user.role === 'ADMIN'; %>
+<div class="page-head">
+  <div>
+    <div class="crumb"><a href="/sales">Riwayat Transaksi</a> <%- icon('chevron-right', 'sm') %> Detail</div>
+    <h1><%= sale.invoice_no %>
+      <% if (sale.status === 'VOID') { %><span class="badge red" style="vertical-align:middle">Dibatalkan</span><% } else { %><span class="badge green" style="vertical-align:middle">Selesai</span><% } %></h1>
+    <div class="sub"><%= fmt.datetime(sale.created_at) %> · Kasir <%= sale.cashier_name %></div>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/pdf/sale/<%= sale.id %>" target="_blank"><%- icon('file-down', 'sm') %> Nota PDF (A4)</a>
+    <a class="btn" href="/sales/<%= sale.id %>/receipt?copy=1" target="_blank"><%- icon('printer', 'sm') %> Cetak ulang struk</a>
+  </div>
+</div>
+<%- include('../partials/print-head', { docTitle: 'Nota Penjualan', docSub: sale.invoice_no + (sale.status === 'VOID' ? ' — DIBATALKAN' : ''),
+  meta: [['Waktu', fmt.datetime(sale.created_at)], ['Kasir', sale.cashier_name], ['Jumlah barang', sale.items.reduce((s, i) => s + i.qty, 0) + ' item']] }) %>
+
+<% if (sale.status === 'VOID') { %>
+  <div class="alert error"><%- icon('ban') %><span>Dibatalkan oleh <b><%= sale.voided_by_name %></b> pada <%= fmt.datetime(sale.voided_at) %>. Alasan: <%= sale.void_reason %></span></div>
+<% } %>
+
+<div class="grid g-main">
+  <div class="card">
+    <div class="card-head"><h2>Barang</h2><span class="muted small"><%= sale.items.length %> jenis</span></div>
+    <table class="table">
+      <thead><tr><th>Barang</th><th class="r">Harga</th><th class="r">Qty</th><th class="r">Subtotal</th><% if (isAdmin) { %><th class="r no-print">HPP</th><th class="r no-print">Laba</th><% } %></tr></thead>
+      <tbody>
+      <% sale.items.forEach((it) => { %>
+        <tr>
+          <td class="strong"><%= it.product_name %></td>
+          <td class="r"><%= fmt.rupiah(it.sell_price) %></td>
+          <td class="r"><%= fmt.num(it.qty) %></td>
+          <td class="r strong"><%= fmt.rupiah(it.subtotal) %></td>
+          <% if (isAdmin) { %><td class="r muted no-print"><%= fmt.rupiah(it.cost_price * it.qty) %></td><td class="r no-print"><%= fmt.rupiah(it.subtotal - it.cost_price * it.qty) %></td><% } %>
+        </tr>
+      <% }) %>
+      </tbody>
+      <tfoot><tr><td colspan="3">Total</td><td class="r"><%= fmt.rupiah(sale.subtotal) %></td><% if (isAdmin) { %><td class="r no-print"><%= fmt.rupiah(sale.cost_total) %></td><td class="r no-print"><%= fmt.rupiah(sale.subtotal - sale.cost_total) %></td><% } %></tr></tfoot>
+    </table>
+  </div>
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h2>Pembayaran</h2></div>
+      <div class="card-body">
+        <dl class="kv">
+          <dt>Subtotal</dt><dd><%= fmt.rupiah(sale.subtotal) %></dd>
+          <% if (sale.voucher_count) { %>
+            <dt>Voucher</dt><dd><%= sale.voucher_count %> lembar · <%= fmt.rupiah(sale.voucher_face_value) %></dd>
+            <dt>Voucher dipakai</dt><dd style="color:var(--gold)">−<%= fmt.rupiah(sale.voucher_applied) %></dd>
+            <% if (sale.voucher_forfeited) { %><dt>Sisa hangus</dt><dd><%= fmt.rupiah(sale.voucher_forfeited) %></dd><% } %>
+          <% } %>
+          <dt>Total bayar</dt><dd class="strong"><%= fmt.rupiah(sale.amount_due) %></dd>
+          <dt>Metode</dt><dd><%= payLabel[sale.pay_method] %></dd>
+          <% if (sale.pay_method === 'TUNAI') { %><dt>Diterima</dt><dd><%= fmt.rupiah(sale.amount_paid) %></dd><dt>Kembalian</dt><dd><%= fmt.rupiah(sale.change_amount) %></dd><% } %>
+          <% if (sale.payment_ref) { %><dt>Referensi</dt><dd><%= sale.payment_ref %></dd><% } %>
+          <dt>Anggota</dt><dd><% if (sale.member_name) { %><%= isAdmin ? '' : '' %><% if (isAdmin) { %><a href="/members/<%= sale.member_id %>"><%= sale.member_name %></a><% } else { %><%= sale.member_name %><% } %> (No. <%= sale.member_no %>)<% } else { %>—<% } %></dd>
+        </dl>
+        <% if (sale.vouchers.length) { %>
+          <hr><div class="small muted" style="margin-bottom:6px">Kode voucher</div>
+          <% sale.vouchers.forEach((v) => { %><span class="badge gold mono" style="margin:0 4px 4px 0"><%= v.code %></span><% }) %>
+        <% } %>
+      </div>
+    </div>
+    <% if (isAdmin && sale.status === 'SELESAI') { %>
+      <div class="card no-print" x-data="{ open: false }">
+        <div class="card-head"><div><h2>Batalkan transaksi</h2><div class="sub">Stok dikembalikan, voucher aktif kembali jika belum kedaluwarsa.</div></div></div>
+        <div class="card-body">
+          <button class="btn btn-danger" x-show="!open" @click="open = true"><%- icon('ban', 'sm') %> Void transaksi</button>
+          <form method="post" action="/sales/<%= sale.id %>/void" x-show="open" x-cloak data-confirm="Transaksi <%= sale.invoice_no %> senilai <%= fmt.rupiah(sale.subtotal) %> akan dibatalkan. Stok dikembalikan dan voucher aktif kembali. Tindakan ini tidak bisa diurungkan." data-confirm-title="Batalkan transaksi?" data-confirm-tone="danger" data-confirm-ok="Ya, batalkan">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <div class="field"><label for="reason">Alasan pembatalan</label><textarea class="input" id="reason" name="reason" required minlength="3" maxlength="255" placeholder="Mis. salah input barang"></textarea></div>
+            <div class="actions"><button class="btn btn-danger" type="submit">Batalkan transaksi</button><button class="btn" type="button" @click="open = false">Tidak jadi</button></div>
+          </form>
+        </div>
+      </div>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/print-foot', { signs: [['Kasir', sale.cashier_name], ['Pembeli', sale.member_name || '']] }) %>

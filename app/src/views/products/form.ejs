@@ -1,0 +1,88 @@
+<% const isNew = !product; const p = product || {}; %>
+<div class="page-head">
+  <div>
+    <div class="crumb"><a href="/products">Data Barang</a> <%- icon('chevron-right', 'sm') %> <%= isNew ? 'Tambah' : 'Ubah' %></div>
+    <h1><%= isNew ? 'Tambah Barang' : p.name %></h1>
+    <% if (!isNew) { %><div class="sub mono"><%= p.sku %></div><% } %>
+  </div>
+</div>
+<form method="post" action="<%= isNew ? '/products' : '/products/' + p.id %>"
+      x-data="{ cost: <%= Number(p.cost_price || 0) %>, sell: <%= Number(p.sell_price || 0) %> }">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="grid g-main">
+    <div class="card">
+      <div class="card-head"><h2>Informasi barang</h2></div>
+      <div class="card-body form-grid">
+        <div class="field full"><label for="name">Nama barang</label>
+          <input class="input" id="name" name="name" value="<%= p.name || '' %>" maxlength="100" required autofocus style="text-transform:uppercase">
+          <div class="hint">Nama harus unik. Disimpan dalam huruf kapital.</div></div>
+        <div class="field"><label for="categoryId">Kategori</label>
+          <select class="select" id="categoryId" name="categoryId" required>
+            <% categories.forEach((c) => { %><option value="<%= c.id %>" <%= p.category_id === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %>
+          </select></div>
+        <div class="field"><label for="unitId">Satuan</label>
+          <select class="select" id="unitId" name="unitId" required>
+            <% units.forEach((u) => { %><option value="<%= u.id %>" <%= p.unit_id === u.id ? 'selected' : '' %>><%= u.name %></option><% }) %>
+          </select></div>
+        <div class="field full"><label for="barcodes">Barcode</label>
+          <textarea class="input mono" id="barcodes" name="barcodes" rows="3" placeholder="Arahkan kursor ke sini lalu scan barcode. Satu barcode per baris."
+            @keydown.enter="$event.target.value.endsWith('\n') && $event.preventDefault()"><%= barcodes %></textarea>
+          <div class="hint">Boleh lebih dari satu (mis. kemasan berbeda). Kosongkan bila belum ada.</div></div>
+        <div class="field"><label for="minStock">Stok minimum</label>
+          <input class="input" id="minStock" name="minStock" type="number" min="0" value="<%= isNew ? '' : (p.min_stock ?? 0) %>" placeholder="0">
+          <div class="hint">Peringatan muncul jika stok ≤ angka ini.</div></div>
+        <% if (!isNew) { %>
+          <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" name="isActive" value="1" <%= p.is_active ? 'checked' : '' %>> Barang aktif (tampil di kasir)</label></div>
+        <% } %>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="card">
+        <div class="card-head"><h2>Harga</h2></div>
+        <div class="card-body">
+          <% if (isNew) { %>
+            <div class="field"><label for="costPrice">Harga beli (HPP)</label>
+              <input class="input money-input r" id="costPrice" name="costPrice" inputmode="numeric" value="" placeholder="0" @input="cost = HM.parse($event.target.value) || 0"></div>
+          <% } else { %>
+            <div class="field"><label>Harga beli (HPP)</label><div class="input" style="background:var(--surface-2)"><%= fmt.rupiah(p.cost_price) %></div>
+              <div class="hint">HPP dihitung otomatis dari pembelian. Ubah manual di <a href="/prices">Atur Harga</a>.</div></div>
+          <% } %>
+          <div class="field"><label for="sellPrice">Harga jual</label>
+            <input class="input input-lg money-input r strong" id="sellPrice" name="sellPrice" inputmode="numeric" required value="<%= p.sell_price ? fmt.num(p.sell_price) : '' %>" @input="sell = HM.parse($event.target.value) || 0"></div>
+          <div class="sum-row"><span>Margin</span><span :class="sell - cost <= 0 ? 'neg strong' : 'up strong'" x-text="HM.rp(sell - cost) + (sell ? ' (' + ((sell - cost) / sell * 100).toFixed(2).replace('.', ',') + '%)' : '')"></span></div>
+          <div class="alert warn small" x-show="sell > 0 && sell <= cost" style="margin:10px 0 0"><%- icon('triangle-alert', 'sm') %><span>Harga jual tidak lebih tinggi dari harga beli.</span></div>
+        </div>
+      </div>
+      <% if (isNew) { %>
+        <div class="card">
+          <div class="card-head"><h2>Stok awal</h2></div>
+          <div class="card-body">
+            <input class="input" name="initialStock" type="number" min="0" value="" placeholder="0">
+            <div class="hint">Untuk barang yang sudah ada di rak. Barang baru dari supplier sebaiknya lewat menu Pembelian.</div>
+          </div>
+        </div>
+      <% } %>
+    </div>
+  </div>
+  <div class="actions" style="margin-top:18px">
+    <button class="btn btn-primary" type="submit"
+      data-cost="<%= Number(p.cost_price || 0) %>" onclick="return HMCheckMargin(event, this)"><%- icon('save', 'sm') %> Simpan</button>
+    <% if (isNew) { %><button class="btn" type="submit" name="again" value="1" data-cost="<%= Number(p.cost_price || 0) %>" onclick="return HMCheckMargin(event, this)"><%- icon('plus', 'sm') %> Simpan & tambah lagi</button><% } %>
+    <a class="btn btn-ghost" href="<%= isNew ? '/products' : '/products/' + p.id %>">Batal</a>
+  </div>
+</form>
+
+<script>
+  // Peringatan jika harga jual <= harga beli (untuk "Simpan" & "Simpan & tambah lagi")
+  window.HMCheckMargin = function (e, btn) {
+    const form = btn.form;
+    if (form.dataset.marginOk === '1') { delete form.dataset.marginOk; return true; }
+    const c = HM.parse(form.costPrice ? form.costPrice.value : '') || Number(btn.dataset.cost) || 0;
+    const s = HM.parse(form.sellPrice.value) || 0;
+    if (!(s && s <= c)) return true;
+    e.preventDefault();
+    HM.confirm({ title: 'Harga jual di bawah modal', message: 'Harga jual ' + HM.rp(s) + ' tidak lebih tinggi dari harga beli ' + HM.rp(c) + '. Tetap simpan?', tone: 'warn', confirmText: 'Tetap simpan' })
+      .then((ok) => { if (ok) { form.dataset.marginOk = '1'; form.requestSubmit(btn); } });
+    return false;
+  };
+</script>

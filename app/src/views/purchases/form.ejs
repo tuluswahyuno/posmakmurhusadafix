@@ -1,0 +1,152 @@
+<script>
+  window.purchaseApp = function () {
+    return {
+      date: '<%= today %>', supplierId: '', invoice: '', notes: '',
+      items: [], q: '', results: [], rIdx: 0, saving: false,
+      newModal: false, np: { name: '', categoryId: '<%= categories[0] ? categories[0].id : '' %>', unitId: '<%= units[0] ? units[0].id : '' %>', sellPrice: '' },
+      get total() { return this.items.reduce((s, i) => s + (HM.parse(i.qty) || 0) * (HM.parse(i.cost) || 0), 0); },
+      async search() {
+        const q = this.q.trim();
+        if (q.length < 2) { this.results = []; return; }
+        clearTimeout(this._t);
+        this._t = setTimeout(async () => {
+          try { this.results = await HM.api('/api/products/search?all=1&q=' + encodeURIComponent(q)); this.rIdx = 0; } catch (e) { HM.toast(e.message, 'error'); }
+        }, 180);
+      },
+      async enter() {
+        if (this.results.length) return this.add(this.results[this.rIdx]);
+        const q = this.q.trim(); if (!q) return;
+        try {
+          const rows = await HM.api('/api/products/search?all=1&q=' + encodeURIComponent(q));
+          if (rows.length === 1 || (rows[0] && rows[0].exact)) return this.add(rows[0]);
+          if (!rows.length) { HM.beep(false); HM.toast('Barang tidak ditemukan. Tambahkan sebagai barang baru.', 'error'); return; }
+          this.results = rows;
+        } catch (e) { HM.toast(e.message, 'error'); }
+      },
+      add(p) {
+        const ex = this.items.find((i) => i.id === p.id);
+        if (ex) { ex.qty = HM.num((HM.parse(ex.qty) || 0) + 1); }
+        else this.items.push({ id: p.id, sku: p.sku, name: p.name, stock: p.stock, oldCost: p.cost || 0, oldSell: p.price, qty: '1', cost: HM.num(Math.round(p.cost || 0)), sell: '' });
+        this.q = ''; this.results = [];
+        this.$nextTick(() => { const els = document.querySelectorAll('.pi-qty'); const el = els[ex ? this.items.indexOf(ex) : els.length - 1]; el && el.focus(); el && el.select(); });
+      },
+      remove(i) { this.items.splice(i, 1); },
+      newAvg(it) {
+        const q = HM.parse(it.qty) || 0, c = HM.parse(it.cost) || 0;
+        if (it.stock <= 0) return c;
+        return (it.stock * it.oldCost + q * c) / (it.stock + q);
+      },
+      margin(it) { const s = HM.parse(it.sell) || it.oldSell; const c = this.newAvg(it); return s ? (s - c) / s * 100 : 0; },
+      openNew() { this.np.name = this.q.trim().toUpperCase(); this.newModal = true; this.$nextTick(() => this.$refs.npName.focus()); },
+      async createProduct() {
+        try {
+          const p = await HM.api('/api/products', { method: 'POST', body: { ...this.np, sellPrice: HM.parse(this.np.sellPrice), costPrice: 0, initialStock: 0 } });
+          this.newModal = false; this.np.name = ''; this.np.sellPrice = '';
+          HM.toast(`Barang ${p.sku} ditambahkan.`);
+          this.add(p);
+        } catch (e) { HM.toast(e.message, 'error'); }
+      },
+      async save() {
+        if (!this.items.length) { HM.toast('Tambahkan minimal satu barang.', 'error'); return; }
+        for (const it of this.items) {
+          if (!(HM.parse(it.qty) > 0)) { HM.toast(`Jumlah ${it.name} belum diisi.`, 'error'); return; }
+          if (HM.parse(it.cost) === null) { HM.toast(`Harga beli ${it.name} belum diisi.`, 'error'); return; }
+        }
+        const low = this.items.filter((it) => (HM.parse(it.sell) || it.oldSell) <= (HM.parse(it.cost) || 0));
+        if (low.length && !(await HM.confirm({ title: 'Harga jual di bawah modal', message: `${low.length} barang punya harga jual sama atau lebih rendah dari harga beli. Tetap simpan pembelian?`, tone: 'warn', confirmText: 'Tetap simpan' }))) return;
+        this.saving = true;
+        try {
+          const r = await HM.api('/api/purchases', { method: 'POST', body: {
+            purchaseDate: this.date, supplierId: this.supplierId || null, supplierInvoice: this.invoice, notes: this.notes,
+            items: this.items.map((it) => ({ productId: it.id, qty: HM.parse(it.qty), costPrice: HM.parse(it.cost), newSellPrice: HM.parse(it.sell) })),
+          } });
+          window.onbeforeunload = null;
+          location.href = '/purchases/' + r.id;
+        } catch (e) { HM.toast(e.message, 'error'); this.saving = false; }
+      },
+    };
+  };
+</script>
+<div x-data="purchaseApp()" x-init="window.onbeforeunload = () => (items.length && !saving ? true : null)">
+  <div class="page-head">
+    <div>
+      <div class="crumb"><a href="/purchases">Pembelian</a> <%- icon('chevron-right', 'sm') %> Input</div>
+      <h1>Input Pembelian</h1>
+      <div class="sub">HPP dihitung ulang dengan rata-rata tertimbang. Harga jual baru opsional.</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-body" style="display:grid;grid-template-columns:170px 1fr 200px 1fr;gap:14px">
+      <div><label for="pdate">Tanggal</label><input class="input" id="pdate" type="date" x-model="date" max="<%= today %>" required></div>
+      <div><label for="psup">Supplier <span class="muted">(opsional)</span></label>
+        <select class="select" id="psup" x-model="supplierId">
+          <option value="">— Tanpa supplier —</option>
+          <% suppliers.forEach((s) => { %><option value="<%= s.id %>"><%= s.name %></option><% }) %>
+        </select>
+        <div class="hint"><a href="/master/suppliers">Kelola supplier</a></div></div>
+      <div><label for="pinv">No. faktur <span class="muted">(opsional)</span></label><input class="input" id="pinv" x-model="invoice" maxlength="60"></div>
+      <div><label for="pnote">Catatan <span class="muted">(opsional)</span></label><input class="input" id="pnote" x-model="notes" maxlength="255"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="toolbar" style="position:relative">
+      <div class="scan-box grow" style="max-width:560px">
+        <%- icon('search') %>
+        <input class="input" x-model="q" @input="search()" @keydown.enter.prevent="enter()" @keydown.arrow-down.prevent="rIdx = Math.min(rIdx + 1, results.length - 1)" @keydown.arrow-up.prevent="rIdx = Math.max(rIdx - 1, 0)"
+               placeholder="Scan barcode / ketik nama barang yang dibeli…" autocomplete="off" style="padding:9px 12px 9px 42px;font-size:14px" autofocus>
+        <div class="suggest" x-show="results.length" @mousedown.prevent>
+          <template x-for="(p, i) in results" :key="p.id">
+            <div class="suggest-item" :class="{ on: i === rIdx }" @click="add(p)" @mouseenter="rIdx = i">
+              <div><div class="nm" x-text="p.name"></div><div class="meta"><span x-text="p.sku"></span> · Stok <span x-text="p.stock"></span> · HPP <span x-text="HM.rp(p.cost)"></span></div></div>
+              <div class="pr" x-text="HM.rp(p.price)"></div>
+            </div>
+          </template>
+        </div>
+      </div>
+      <button class="btn" @click="openNew()"><%- icon('package-plus', 'sm') %> Barang baru</button>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Barang</th><th class="r">Stok</th><th style="width:110px" class="r">Jumlah</th><th style="width:150px" class="r">Harga beli / satuan</th><th class="r">Subtotal</th><th class="r">HPP baru</th><th style="width:150px" class="r">Harga jual baru</th><th class="r">Margin</th><th></th></tr></thead>
+        <tbody>
+          <template x-for="(it, i) in items" :key="it.id">
+            <tr>
+              <td><div class="strong" x-text="it.name"></div><div class="xs muted"><span x-text="it.sku"></span> · HPP lama <span x-text="HM.rp(it.oldCost)"></span></div></td>
+              <td class="r" x-text="it.stock"></td>
+              <td><input class="input input-sm r pi-qty money-input" x-model="it.qty" inputmode="numeric"></td>
+              <td><input class="input input-sm r money-input" x-model="it.cost" inputmode="numeric"></td>
+              <td class="r strong" x-text="HM.rp((HM.parse(it.qty) || 0) * (HM.parse(it.cost) || 0))"></td>
+              <td class="r" x-text="HM.rp(newAvg(it))"></td>
+              <td><input class="input input-sm r money-input" x-model="it.sell" inputmode="numeric" :placeholder="HM.num(it.oldSell)"></td>
+              <td class="r" :class="margin(it) <= 0 ? 'neg strong' : ''" x-text="margin(it).toFixed(2).replace('.', ',') + '%'"></td>
+              <td><button class="btn btn-ghost btn-icon" @click="remove(i)" title="Hapus baris"><%- icon('trash-2', 'sm') %></button></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+      <div class="empty" x-show="!items.length"><%- icon('package') %><div>Cari atau scan barang untuk ditambahkan ke daftar pembelian.</div></div>
+    </div>
+    <div class="card-foot" style="display:flex;align-items:center;gap:16px">
+      <span class="muted"><span x-text="items.length"></span> barang</span>
+      <div style="margin-left:auto;text-align:right"><div class="xs muted">Total pembelian</div><div class="stat-value" style="margin:0;font-size:22px" x-text="HM.rp(total)"></div></div>
+      <button class="btn btn-primary btn-lg" @click="save()" :disabled="saving || !items.length"><%- icon('save', 'sm') %> <span x-text="saving ? 'Menyimpan…' : 'Simpan pembelian'"></span></button>
+    </div>
+  </div>
+
+  <div class="modal-back" x-show="newModal" x-cloak @mousedown.self="newModal = false">
+    <form class="modal" @submit.prevent="createProduct()">
+      <div class="modal-head"><h2>Barang baru</h2><p class="small muted">Harga beli & stok akan terisi dari pembelian ini.</p></div>
+      <div class="modal-body">
+        <div class="field"><label>Nama barang</label><input class="input" x-ref="npName" x-model="np.name" required maxlength="100" style="text-transform:uppercase"></div>
+        <div class="form-grid">
+          <div class="field"><label>Kategori</label><select class="select" x-model="np.categoryId"><% categories.forEach((c) => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></div>
+          <div class="field"><label>Satuan</label><select class="select" x-model="np.unitId"><% units.forEach((u) => { %><option value="<%= u.id %>"><%= u.name %></option><% }) %></select></div>
+        </div>
+        <div class="field"><label>Harga jual</label><input class="input money-input r" x-model="np.sellPrice" required inputmode="numeric"></div>
+      </div>
+      <div class="modal-foot"><button type="button" class="btn" @click="newModal = false">Batal</button><button class="btn btn-primary" type="submit">Tambah</button></div>
+    </form>
+  </div>
+</div>

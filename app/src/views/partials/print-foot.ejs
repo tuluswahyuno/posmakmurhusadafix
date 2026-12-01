@@ -1,0 +1,19 @@
+<%
+  /* Kaki dokumen cetak. Parameter: signs: [[jabatan, nama], ...] (opsional), note (opsional) */
+  const _signs = locals.signs || [];
+%>
+<div class="print-only print-foot">
+  <% if (locals.note) { %><div class="pf-note"><%= note %></div><% } %>
+  <% if (_signs.length) { %>
+    <div class="pf-place"><%= (store.store_address.split(',').slice(-2, -1)[0] || '').trim() || store.store_name %>, <%= fmt.longDate(fmt.ymd()) %></div>
+    <div class="pf-signs" style="grid-template-columns: repeat(<%= _signs.length %>, 1fr)">
+      <% _signs.forEach(([role, name]) => { %>
+        <div class="pf-sign">
+          <div class="pf-role"><%= role %></div>
+          <div class="pf-line"><%= name || '' %></div>
+        </div>
+      <% }) %>
+    </div>
+  <% } %>
+  <div class="pf-printed">Dicetak oleh <%= user.name %> pada <%= fmt.datetime(new Date()) %> · <%= store.store_name %></div>
+</div>

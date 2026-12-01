@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="<%= csrfToken %>">
+  <title><%= title ? title + ' · ' : '' %><%= store.store_name %></title>
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <script src="/static/js/app.js"></script>
+  <script src="/static/js/select.js" defer></script>
+  <script src="/static/js/password.js" defer></script>
+  <script defer src="/vendor/alpine.js"></script>
+</head>
+<body>
+<% if (locals.fullscreen) { %>
+  <%- body %>
+<% } else {
+  const isAdmin = user.role === 'ADMIN';
+  const on = (p, exact) => (exact ? path === p : (path === p || path.startsWith(p + '/'))) ? 'active' : '';
+  const initials = user.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+%>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">HM</div>
+      <div>
+        <div class="brand-name"><%= store.store_name %></div>
+        <div class="brand-sub">Koperasi Makmur Husada</div>
+      </div>
+    </div>
+    <nav class="nav">
+      <a href="/pos" class="cta"><%- icon('scan-barcode') %> Buka Kasir <span class="kbd" style="margin-left:auto;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.15);color:#e3e8ff">POS</span></a>
+      <% if (isAdmin) { %>
+        <a href="/" class="<%= on('/', true) %>"><%- icon('layout-dashboard') %> Dashboard</a>
+      <% } %>
+      <a href="/sales" class="<%= on('/sales') %>"><%- icon('receipt') %> Riwayat Transaksi</a>
+      <a href="/shift" class="<%= on('/shift', true) %>"><%- icon('wallet') %> Shift Saya</a>
+      <a href="/shift/riwayat" class="<%= path.startsWith('/shift/') ? 'active' : '' %>"><%- icon('history') %> Riwayat Shift</a>
+
+      <div class="nav-group">Persediaan</div>
+      <a href="/stock" class="<%= on('/stock', true) %>"><%- icon('boxes') %> Cek Stok</a>
+      <% if (isAdmin) { %>
+        <a href="/products" class="<%= on('/products') %>"><%- icon('package') %> Data Barang</a>
+        <a href="/prices" class="<%= on('/prices') %>"><%- icon('tag') %> Atur Harga</a>
+        <a href="/purchases" class="<%= on('/purchases') %>"><%- icon('truck') %> Pembelian</a>
+        <a href="/stock/adjust" class="<%= on('/stock/adjust') %>"><%- icon('pencil') %> Penyesuaian Stok</a>
+        <a href="/stock/opname" class="<%= on('/stock/opname') %>"><%- icon('clipboard-list') %> Stok Opname</a>
+
+        <div class="nav-group">Anggota</div>
+        <a href="/members" class="<%= on('/members') %>"><%- icon('users') %> Data Anggota</a>
+        <a href="/vouchers" class="<%= on('/vouchers') %>"><%- icon('ticket') %> Voucher</a>
+
+        <div class="nav-group">Analisis</div>
+        <a href="/reports" class="<%= on('/reports') %>"><%- icon('chart-column') %> Laporan</a>
+
+        <div class="nav-group">Sistem</div>
+        <a href="/users" class="<%= on('/users') %>"><%- icon('user-cog') %> Pengguna</a>
+        <a href="/master/categories" class="<%= on('/master') %>"><%- icon('database') %> Master Data</a>
+        <a href="/settings" class="<%= on('/settings') %>"><%- icon('settings') %> Pengaturan</a>
+        <a href="/audit" class="<%= on('/audit') %>"><%- icon('history') %> Audit Log</a>
+      <% } %>
+    </nav>
+    <div class="side-foot">
+      <div class="who">
+        <div class="avatar"><%= initials %></div>
+        <div style="min-width:0">
+          <div class="who-name"><%= user.name %></div>
+          <div class="who-role"><%= isAdmin ? 'Administrator' : 'Kasir' %> · @<%= user.username %></div>
+        </div>
+      </div>
+      <div class="side-actions">
+        <a href="/password" title="Ganti password"><%- icon('lock', 'sm') %> Password</a>
+        <form method="post" action="/logout" style="flex:1;display:flex">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" title="Keluar"><%- icon('log-out', 'sm') %> Keluar</button>
+        </form>
+      </div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="content">
+      <%- body %>
+    </div>
+  </main>
+</div>
+<% } %>
+<% if (flash && flash.length) { %>
+  <div class="toast-stack">
+    <% flash.forEach((f) => { %>
+      <div class="alert <%= f.type %>" role="status"><%- icon(f.type === 'error' ? 'triangle-alert' : f.type === 'info' ? 'info' : 'circle-check') %><span><%= f.message %></span></div>
+    <% }) %>
+  </div>
+<% } %>
+</body>
+</html>

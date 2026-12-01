@@ -1,0 +1,71 @@
+<%
+  const w = store.paper_width === '80' ? 80 : 58;
+  const inner = w === 80 ? 72 : 48;
+%><!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Struk <%= sale.invoice_no %></title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #fff; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { width: <%= w %>mm; font-family: 'Consolas', 'Lucida Console', 'Courier New', ui-monospace, monospace; font-size: <%= w === 80 ? '13px' : '11px' %>; line-height: 1.35; font-weight: 500; }
+  .paper { width: <%= inner %>mm; margin: 0 auto; padding: 2mm 0 3mm; }
+  .c { text-align: center; } .r { text-align: right; } .b { font-weight: 700; }
+  .store { font-size: 1.35em; font-weight: 700; letter-spacing: .02em; }
+  .hr { border-top: 1px dashed #000; margin: 5px 0; }
+  .row { display: flex; justify-content: space-between; gap: 6px; }
+  .row > span:last-child { white-space: nowrap; }
+  .item-name { word-break: break-word; }
+  .total { font-size: 1.2em; font-weight: 700; }
+  .copy { border: 1px solid #000; display: inline-block; padding: 0 6px; margin-top: 3px; font-weight: 700; }
+  .void { font-size: 1.4em; font-weight: 700; border: 2px solid #000; padding: 2px 8px; display: inline-block; margin: 4px 0; }
+  @media screen { body { margin: 20px auto; box-shadow: 0 2px 16px rgba(0,0,0,.15); } }
+</style>
+</head>
+<body>
+<div class="paper">
+  <div class="c">
+    <div class="store"><%= store.store_name %></div>
+    <div><%= store.store_address %></div>
+    <% if (store.store_phone) { %><div>Telp. <%= store.store_phone %></div><% } %>
+    <% if (copy) { %><div class="copy">SALINAN</div><% } %>
+    <% if (sale.status === 'VOID') { %><div class="void">DIBATALKAN</div><% } %>
+  </div>
+  <div class="hr"></div>
+  <div class="row"><span>No</span><span><%= sale.invoice_no %></span></div>
+  <div class="row"><span>Tanggal</span><span><%= fmt.datetime(sale.created_at) %></span></div>
+  <div class="row"><span>Kasir</span><span><%= sale.cashier_name %></span></div>
+  <% if (sale.member_name) { %><div class="row"><span>Anggota</span><span><%= sale.member_no %></span></div><div><%= sale.member_name %></div><% } %>
+  <div class="hr"></div>
+  <% sale.items.forEach((it) => { %>
+    <div class="item-name"><%= it.product_name %></div>
+    <div class="row"><span>&nbsp;&nbsp;<%= fmt.num(it.qty) %> x <%= fmt.num(it.sell_price) %></span><span><%= fmt.num(it.subtotal) %></span></div>
+  <% }) %>
+  <div class="hr"></div>
+  <div class="row"><span>Subtotal</span><span><%= fmt.num(sale.subtotal) %></span></div>
+  <% if (sale.voucher_count > 0) { %>
+    <div class="row"><span>Voucher <%= sale.voucher_count %> lbr (<%= fmt.num(sale.voucher_face_value) %>)</span><span>-<%= fmt.num(sale.voucher_applied) %></span></div>
+    <% if (sale.voucher_forfeited > 0) { %><div class="row"><span>Sisa voucher hangus</span><span><%= fmt.num(sale.voucher_forfeited) %></span></div><% } %>
+  <% } %>
+  <div class="row total"><span>TOTAL</span><span><%= fmt.num(sale.amount_due) %></span></div>
+  <% if (sale.pay_method === 'TUNAI') { %>
+    <div class="row"><span>Tunai</span><span><%= fmt.num(sale.amount_paid) %></span></div>
+    <div class="row b"><span>Kembali</span><span><%= fmt.num(sale.change_amount) %></span></div>
+  <% } else if (sale.pay_method === 'QRIS') { %>
+    <div class="row"><span>QRIS/Transfer</span><span><%= fmt.num(sale.amount_paid) %></span></div>
+    <% if (sale.payment_ref) { %><div class="row"><span>Ref</span><span><%= sale.payment_ref %></span></div><% } %>
+  <% } else { %>
+    <div class="row"><span>Lunas dengan voucher</span><span></span></div>
+  <% } %>
+  <% if (remaining && sale.member_id) { %>
+    <div class="hr"></div>
+    <div class="row"><span>Sisa voucher aktif</span><span><%= remaining.count %> lbr</span></div>
+    <% if (remaining.nearestExpiry) { %><div class="row"><span>Kedaluwarsa terdekat</span><span><%= fmt.date(remaining.nearestExpiry) %></span></div><% } %>
+  <% } %>
+  <div class="hr"></div>
+  <div class="c"><%= store.receipt_footer %></div>
+</div>
+<%- include('../partials/thermal-print', { w, autoprint }) %>
+</body>
+</html>

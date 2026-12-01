@@ -1,0 +1,208 @@
+'use strict';
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const db = require('../db');
+const v = require('../lib/validate');
+const settings = require('../lib/settings');
+const { fail } = require('../lib/errors');
+const { audit } = require('../lib/audit');
+const fmt = require('../lib/format');
+const { ym } = fmt;
+const voucherService = require('../services/voucherService');
+const { requireAdmin } = require('../middleware/auth');
+const { runBackup, listBackups } = require('../../scripts/backup');
+const router = express.Router();
+router.use(['/users', '/settings', '/master', '/vouchers', '/audit'], requireAdmin);
+
+// ================= Pengguna =================
+router.get('/users', async (req, res) => {
+  const rows = await db.query('SELECT id, name, username, role, is_active, must_change_password, last_login_at, created_at FROM users ORDER BY role, name');
+  res.page('users/index', { title: 'Pengguna', rows });
+});
+
+router.post('/users', async (req, res) => {
+  const name = v.str(req.body.name, 'Nama', { max: 100 });
+  const username = v.str(req.body.username, 'Username', { max: 50, min: 3 }).toLowerCase();
+  if (!/^[a-z0-9._-]+$/.test(username)) fail('Username hanya boleh huruf kecil, angka, titik, minus, garis bawah.');
+  const role = v.oneOf(req.body.role, 'Peran', ['ADMIN', 'KASIR']);
+  const password = String(req.body.password || '');
+  if (password.length < 8) fail('Password minimal 8 karakter.');
+  if (await db.one('SELECT id FROM users WHERE username = ?', [username])) fail(`Username "${username}" sudah dipakai.`, 409);
+  const r = await db.query('INSERT INTO users (name, username, password_hash, role, must_change_password) VALUES (?,?,?,?,1)',
+    [name, username, await bcrypt.hash(password, 10), role]);
+  await audit({ userId: req.user.id, action: 'USER_CREATE', entity: 'user', entityId: r.insertId, after: { name, username, role } });
+  req.flash('success', `Pengguna ${username} dibuat. Password wajib diganti saat login pertama.`);
+  res.redirect('/users');
+});
+
+router.post('/users/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  const before = await db.one('SELECT id, name, username, role, is_active FROM users WHERE id = ?', [id]);
+  if (!before) fail('Pengguna tidak ditemukan.', 404);
+  const name = v.str(req.body.name, 'Nama', { max: 100 });
+  const role = v.oneOf(req.body.role, 'Peran', ['ADMIN', 'KASIR']);
+  const isActive = v.bool(req.body.is_active) ? 1 : 0;
+  if (id === req.user.id && (role !== 'ADMIN' || !isActive)) fail('Anda tidak bisa menurunkan peran atau menonaktifkan akun sendiri.');
+  if (before.role === 'ADMIN' && (role !== 'ADMIN' || !isActive)) {
+    const admins = await db.one("SELECT COUNT(*) AS n FROM users WHERE role='ADMIN' AND is_active=1 AND id <> ?", [id]);
+    if (!admins.n) fail('Minimal harus ada satu admin aktif.');
+  }
+  await db.query('UPDATE users SET name=?, role=?, is_active=? WHERE id=?', [name, role, isActive, id]);
+  if (!isActive) await db.query('DELETE FROM sessions WHERE data LIKE ? OR data LIKE ?', [`%"userId":${id},%`, `%"userId":${id}}%`]).catch(() => {});
+  await audit({ userId: req.user.id, action: 'USER_UPDATE', entity: 'user', entityId: id, before, after: { name, role, is_active: isActive } });
+  req.flash('success', 'Data pengguna disimpan.');
+  res.redirect('/users');
+});
+
+router.post('/users/:id/reset', async (req, res) => {
+  const id = Number(req.params.id);
+  const password = String(req.body.password || '');
+  if (password.length < 8) fail('Password minimal 8 karakter.');
+  const u = await db.one('SELECT username FROM users WHERE id = ?', [id]);
+  if (!u) fail('Pengguna tidak ditemukan.', 404);
+  await db.query('UPDATE users SET password_hash=?, must_change_password=1, failed_attempts=0, locked_until=NULL WHERE id=?', [await bcrypt.hash(password, 10), id]);
+  await audit({ userId: req.user.id, action: 'USER_RESET_PASSWORD', entity: 'user', entityId: id });
+  req.flash('success', `Password ${u.username} direset. Wajib diganti saat login.`);
+  res.redirect('/users');
+});
+
+// ================= Master: kategori, satuan, supplier =================
+const MASTERS = {
+  categories: { title: 'Kategori', table: 'categories', fields: [{ key: 'name', label: 'Nama kategori', max: 60 }], usedBy: 'SELECT COUNT(*) AS n FROM products WHERE category_id = ?' },
+  units: { title: 'Satuan', table: 'units', fields: [{ key: 'name', label: 'Nama satuan', max: 30, upper: true }], usedBy: 'SELECT COUNT(*) AS n FROM products WHERE unit_id = ?' },
+  suppliers: {
+    title: 'Supplier', table: 'suppliers',
+    fields: [{ key: 'name', label: 'Nama supplier', max: 100 }, { key: 'phone', label: 'Telepon', max: 30, optional: true }, { key: 'address', label: 'Alamat', max: 255, optional: true }],
+    usedBy: 'SELECT COUNT(*) AS n FROM purchases WHERE supplier_id = ?',
+  },
+};
+const getMaster = (type) => MASTERS[type] || fail('Data master tidak ditemukan.', 404);
+const parseMaster = (m, body) => Object.fromEntries(m.fields.map((f) => {
+  let val = v.str(body[f.key], f.label, { required: !f.optional, max: f.max });
+  if (val && f.upper) val = val.toUpperCase();
+  return [f.key, val];
+}));
+
+router.get('/master/:type', async (req, res) => {
+  const m = getMaster(req.params.type);
+  const rows = await db.query(`SELECT * FROM ${m.table} ORDER BY name`);
+  for (const r of rows) r.used = (await db.one(m.usedBy, [r.id])).n;
+  res.page('master/index', { title: m.title, m, type: req.params.type, rows, masters: MASTERS });
+});
+
+router.post('/master/:type', async (req, res) => {
+  const m = getMaster(req.params.type);
+  const d = parseMaster(m, req.body);
+  await db.query(`INSERT INTO ${m.table} SET ?`, [d]);
+  req.flash('success', `${m.title} "${d.name}" ditambahkan.`);
+  res.redirect(`/master/${req.params.type}`);
+});
+
+router.post('/master/:type/:id', async (req, res) => {
+  const m = getMaster(req.params.type);
+  const d = parseMaster(m, req.body);
+  await db.query(`UPDATE ${m.table} SET ? WHERE id = ?`, [d, Number(req.params.id)]);
+  req.flash('success', `${m.title} disimpan.`);
+  res.redirect(`/master/${req.params.type}`);
+});
+
+router.post('/master/:type/:id/delete', async (req, res) => {
+  const m = getMaster(req.params.type);
+  const id = Number(req.params.id);
+  if ((await db.one(m.usedBy, [id])).n > 0) fail(`${m.title} sedang dipakai sehingga tidak bisa dihapus.`, 409);
+  await db.query(`DELETE FROM ${m.table} WHERE id = ?`, [id]);
+  req.flash('success', `${m.title} dihapus.`);
+  res.redirect(`/master/${req.params.type}`);
+});
+
+// ================= Voucher =================
+router.get('/vouchers', async (req, res) => {
+  const runs = await db.query(
+    `SELECT v.period, COUNT(*) AS total, SUM(v.status='TERPAKAI') AS used,
+            SUM(v.status='AKTIF' AND v.issued_at <= NOW() AND v.expires_at >= NOW()) AS active,
+            SUM(v.status='AKTIF' AND v.issued_at > NOW()) AS upcoming,
+            SUM(v.status='KEDALUWARSA' OR (v.status='AKTIF' AND v.expires_at < NOW())) AS expired,
+            SUM(v.face_value) AS value, MIN(v.expires_at) AS expires_at
+     FROM vouchers v GROUP BY v.period ORDER BY v.period DESC`);
+  const [totals] = await db.query(
+    `SELECT COUNT(*) AS n, COALESCE(SUM(face_value),0) AS value FROM vouchers WHERE status='AKTIF' AND issued_at <= NOW() AND expires_at >= NOW()`);
+  const [forfeit] = await db.query("SELECT COALESCE(SUM(voucher_forfeited),0) AS v, COALESCE(SUM(voucher_applied),0) AS a FROM sales WHERE status='SELESAI'");
+  const [members] = await db.query('SELECT COUNT(*) AS n FROM members WHERE is_active = 1');
+  // Penerbitan MANUAL: periode berjalan, atau bulan depan jika sudah masuk H-N
+  const cfg = res.locals.store;
+  const now = new Date();
+  const current = ym();
+  const early = Number(cfg.voucher_early_days ?? 3);
+  const nextP = voucherService.nextPeriod(current);
+  const done = new Set((await db.query('SELECT period FROM voucher_runs WHERE period IN (?)', [[current, nextP]])).map((r) => r.period));
+  const candidates = [current, nextP].filter((p) => voucherService.issueWindow(p, now, cfg.voucher_start_period, early).ok);
+  let target = candidates.find((p) => !done.has(p)) || candidates[candidates.length - 1];
+  if (!target) target = cfg.voucher_start_period > nextP ? cfg.voucher_start_period : nextP;
+  const win = voucherService.issueWindow(target, now, cfg.voucher_start_period, early);
+  const run = await db.one('SELECT issued_count, run_at FROM voucher_runs WHERE period = ?', [target]);
+  const [eligible] = await db.query(
+    `SELECT COUNT(*) AS n FROM members m WHERE m.is_active = 1 AND m.joined_at <= ?
+       AND NOT EXISTS (SELECT 1 FROM vouchers v WHERE v.member_id = m.id AND v.period = ?)`, [`${target}-01`, target]);
+  const next = {
+    period: target,
+    started: win.ok,
+    opensAt: win.opensAt,
+    early: target > current,
+    issued: !!run,
+    runAt: run ? run.run_at : null,
+    pendingMembers: Number(eligible.n),
+    value: Number(cfg.voucher_value),
+    validFrom: `${target}-01`,
+    expires: voucherService.validity(target).expires,
+  };
+  const maxPeriod = voucherService.issueWindow(nextP, now, cfg.voucher_start_period, early).ok ? nextP : current;
+  res.page('vouchers/index', { title: 'Voucher Anggota', runs, totals, forfeit, members, current, cfg, next, maxPeriod });
+});
+
+router.post('/vouchers/issue', async (req, res) => {
+  const period = v.period(req.body.period, 'Periode');
+  const n = await voucherService.issueForPeriod(period, { userId: req.user.id });
+  req.flash('success', `Periode ${period}: ${n} voucher baru diterbitkan${n ? '' : ' (semua anggota aktif sudah punya)'}.`);
+  res.redirect('/vouchers');
+});
+
+// ================= Pengaturan =================
+router.get('/settings', async (req, res) => {
+  res.page('settings/index', { title: 'Pengaturan', cfg: await settings.all(), backups: listBackups() });
+});
+
+router.post('/settings', async (req, res) => {
+  const before = await settings.all();
+  const d = {
+    store_name: v.str(req.body.store_name, 'Nama toko', { max: 60 }),
+    store_address: v.str(req.body.store_address, 'Alamat', { required: false, max: 150 }) || '',
+    store_phone: v.str(req.body.store_phone, 'Telepon', { required: false, max: 30 }) || '',
+    receipt_footer: v.str(req.body.receipt_footer, 'Footer struk', { required: false, max: 150 }) || '',
+    paper_width: v.oneOf(String(req.body.paper_width), 'Lebar kertas', ['58', '80']),
+    voucher_value: String(v.int(req.body.voucher_value, 'Nominal voucher', { min: 1000, max: 10000000 })),
+    voucher_start_period: v.period(req.body.voucher_start_period, 'Periode mulai voucher'),
+    allow_negative_stock: v.bool(req.body.allow_negative_stock) ? '1' : '0',
+    voucher_allow_forfeit: v.bool(req.body.voucher_allow_forfeit) ? '1' : '0',
+    voucher_early_days: String(v.int(req.body.voucher_early_days ?? 3, 'Terbitkan lebih awal', { min: 0, max: 10 })),
+  };
+  await settings.set(d);
+  await audit({ userId: req.user.id, action: 'SETTINGS_UPDATE', entity: 'settings', before, after: d });
+  req.flash('success', 'Pengaturan disimpan.');
+  res.redirect('/settings');
+});
+
+router.post('/settings/backup', async (req, res) => {
+  const file = await runBackup();
+  await audit({ userId: req.user.id, action: 'BACKUP', entity: 'backup', entityId: file });
+  req.flash('success', `Backup berhasil: ${file}`);
+  res.redirect('/settings');
+});
+
+// ================= Audit log =================
+router.get('/audit', async (req, res) => {
+  const rows = await db.query(
+    `SELECT a.*, u.name AS user_name FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT 300`);
+  res.page('settings/audit', { title: 'Audit Log', rows });
+});
+
+module.exports = router;

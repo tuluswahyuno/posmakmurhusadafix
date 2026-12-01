@@ -1,0 +1,12 @@
+<% if (!locals.user) { %><!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><%= title %></title><link rel="stylesheet" href="/static/css/app.css"></head><body>
+<% } %>
+<div class="error-page">
+  <div>
+    <div class="error-code"><%= status %></div>
+    <h1 style="margin-top:12px"><%= title %></h1>
+    <p class="muted" style="margin:8px 0 20px"><%= message %></p>
+    <a class="btn" href="/"><%- typeof icon === 'function' ? icon('arrow-left', 'sm') : '' %> Kembali ke beranda</a>
+  </div>
+</div>
+<% if (!locals.user) { %></body></html><% } %>
