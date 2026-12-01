@@ -71,7 +71,12 @@ if (-not $OnlyMySql -and (Test-Port $Port)) {
   $serverUp = $true
   $disk = Get-DiskCommit
   $running = '?'
-  try { $running = (Invoke-RestMethod -Uri "http://localhost:$Port/api/version" -TimeoutSec 3).commit } catch { }
+  try {
+    # HttpWebRequest jauh lebih cepat daripada Invoke-RestMethod (tanpa inisialisasi berat)
+    $rq = [Net.HttpWebRequest]::Create("http://127.0.0.1:$Port/api/version"); $rq.Timeout = 3000; $rq.Proxy = $null
+    $rs = $rq.GetResponse(); $body = (New-Object IO.StreamReader($rs.GetResponseStream())).ReadToEnd(); $rs.Close()
+    if ($body -match '"commit"\s*:\s*"([^"]*)"') { $running = $Matches[1] }
+  } catch { }
   if ($disk -and $running -ne $disk) { $stale = $true; Write-Log "Server versi lama ($running), kode di disk $($disk) - akan di-restart" }
   else { Open-App $url; Write-Log "Server sudah berjalan, dibuka: $url"; exit 0 }
 }
