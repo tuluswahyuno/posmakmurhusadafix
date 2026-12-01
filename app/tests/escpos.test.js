@@ -88,3 +88,10 @@ test('skrip rawprint.ps1: kompilasi & penanganan printer tidak ada', { skip: !pr
   fs.unlinkSync(tmp);
   assert.match(out, /Printer tidak ditemukan/);
 });
+
+test('pilihan "printer default Windows" diterjemahkan ke nama printer', { skip: !printer.isWindows }, async () => {
+  assert.equal(await printer.resolvePrinter('Printer X'), 'Printer X');
+  const def = await printer.resolvePrinter(printer.DEFAULT_PRINTER);
+  assert.equal(typeof def, 'string');
+  if (def) assert.ok((await printer.listPrinters({ fresh: true })).includes(def));
+});

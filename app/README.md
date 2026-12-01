@@ -93,7 +93,8 @@ Repository: `https://github.com/tuluswahyuno/posmakmurhusadafix` (berisi kode ap
 - Struk penjualan & struk tutup shift memakai format thermal 58/80 mm (pilih di Pengaturan). Panjang kertas otomatis mengikuti isi struk, lebar memakai area cetak penuh (72 mm untuk 80 mm, 48 mm untuk 58 mm).
 - **Cetak struk otomatis (tanpa klik Print):** struk dicetak langsung oleh server ke printer thermal (perintah ESC/POS), dari jendela mana pun — akun kasir maupun admin.
   1. Pasang driver printer thermal seperti biasa sampai printernya muncul di Windows.
-  2. Login admin > **Pengaturan** > **Printer struk** > pilih printer thermal > klik **Cetak tes** (harus keluar kertas "TES PRINTER STRUK") > **Simpan pengaturan**.
+  2. Login admin > **Pengaturan** > **Printer struk** > pilih printer thermal **atau "Printer default Windows"** (jika printer thermal sudah dijadikan default) > klik **Cetak tes** (harus keluar kertas "TES PRINTER STRUK"). Pilihan langsung tersimpan.
+  - **Wajib diatur sekali.** Selama belum diatur, struk dicetak lewat dialog Print browser dan kertas bisa keluar panjang (mengikuti ukuran kertas driver). Halaman Kasir menampilkan peringatan kuning selama printer struk belum diatur.
   3. Selesai: setelah *Bayar*, struk langsung keluar. Struk tutup shift & *Cetak ulang struk* juga langsung keluar.
   - Laporan / PDF A4 tetap memakai dialog Print biasa (bisa pilih printer A4).
   - Jika printer struk mati/terputus, aplikasi memberi pesan dan otomatis mencetak lewat browser (dialog Print) agar kasir tidak terhambat.

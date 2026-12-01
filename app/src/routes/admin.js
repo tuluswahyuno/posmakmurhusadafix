@@ -169,13 +169,13 @@ router.post('/vouchers/issue', async (req, res) => {
 
 // ================= Pengaturan =================
 router.get('/settings', async (req, res) => {
-  res.page('settings/index', { title: 'Pengaturan', cfg: await settings.all(), backups: listBackups(), printers: await printer.listPrinters({ fresh: true }), isWindows: printer.isWindows });
+  res.page('settings/index', { title: 'Pengaturan', cfg: await settings.all(), backups: listBackups(), printers: await printer.listPrinters({ fresh: true }), defaultPrinter: await printer.defaultPrinter(), DEFAULT_PRINTER: printer.DEFAULT_PRINTER, isWindows: printer.isWindows });
 });
 
 router.post('/settings', async (req, res) => {
   const before = await settings.all();
   const wantPrinter = String(req.body.receipt_printer || '').trim();
-  if (wantPrinter && wantPrinter !== before.receipt_printer && !(await printer.listPrinters({ fresh: true })).includes(wantPrinter)) fail('Printer struk yang dipilih tidak ditemukan di Windows.');
+  if (wantPrinter && wantPrinter !== printer.DEFAULT_PRINTER && wantPrinter !== before.receipt_printer && !(await printer.listPrinters({ fresh: true })).includes(wantPrinter)) fail('Printer struk yang dipilih tidak ditemukan di Windows.');
   const d = {
     store_name: v.str(req.body.store_name, 'Nama toko', { max: 60 }),
     store_address: v.str(req.body.store_address, 'Alamat', { required: false, max: 150 }) || '',
@@ -202,7 +202,7 @@ router.post('/api/settings/struk', requireAdmin, async (req, res) => {
   if (req.body.paper_width !== undefined) d.paper_width = v.oneOf(String(req.body.paper_width), 'Lebar kertas', ['58', '80']);
   if (req.body.receipt_printer !== undefined) {
     const name = String(req.body.receipt_printer || '').trim();
-    if (name && name !== before.receipt_printer && !(await printer.listPrinters({ fresh: true })).includes(name)) fail('Printer struk yang dipilih tidak ditemukan di Windows.');
+    if (name && name !== printer.DEFAULT_PRINTER && name !== before.receipt_printer && !(await printer.listPrinters({ fresh: true })).includes(name)) fail('Printer struk yang dipilih tidak ditemukan di Windows.');
     d.receipt_printer = name;
   }
   if (!Object.keys(d).length) fail('Tidak ada yang disimpan.');

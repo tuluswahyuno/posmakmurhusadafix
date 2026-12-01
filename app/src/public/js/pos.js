@@ -31,6 +31,7 @@ window.posApp = function (cfg) {
     catLoading: false,
     catalogOpen: localStorage.getItem('hm.catalogOpen') !== '0',
     shift: null,
+    printMode: null,
     shiftChecked: false,
     shiftModal: false,
     shiftSaving: false,
@@ -39,6 +40,7 @@ window.posApp = function (cfg) {
       this.loadHeld();
       this.loadCatalog('');
       this.loadShift();
+      HM.api('/api/print/mode').then((m) => { this.printMode = m; }).catch(() => {});
       this.tick(); setInterval(() => this.tick(), 15000);
       this.$nextTick(() => this.focusScan());
       window.addEventListener('keydown', (e) => this.onKey(e));

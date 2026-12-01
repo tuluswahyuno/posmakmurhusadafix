@@ -38,6 +38,11 @@
       </div>
     </header>
 
+    <div class="print-warn" x-show="printMode && printMode.mode === 'browser'" x-cloak>
+      <%- icon('printer', 'sm') %>
+      <span><b>Struk masih lewat dialog Print</b> (kertas bisa panjang).
+        <% if (user.role === 'ADMIN') { %>Atur <a href="/settings">Pengaturan &gt; Printer struk</a> &rarr; pilih printer thermal / "Printer default Windows" agar struk langsung keluar.<% } else { %>Minta admin mengatur <b>Pengaturan &gt; Printer struk</b> agar struk langsung keluar.<% } %></span>
+    </div>
     <section class="catalog" x-show="catalogOpen" x-transition.opacity>
       <div class="catalog-tabs">
         <button type="button" class="chip" :class="{ on: catTab === '' }" @click="loadCatalog('')"><%- icon('flame', 'sm') %> Terlaris</button>

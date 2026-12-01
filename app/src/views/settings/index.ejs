@@ -28,7 +28,7 @@
             async save() {
               if (this.p === this.saved) return;
               try { await HM.api('/api/settings/struk', { method: 'POST', body: { receipt_printer: this.p } }); this.saved = this.p;
-                    HM.toast(this.p ? 'Printer struk disimpan: ' + this.p : 'Struk dicetak lewat browser (printer struk dikosongkan).', 'success', 3500); }
+                    HM.toast(this.p === <%= JSON.stringify(DEFAULT_PRINTER) %> ? 'Struk akan dicetak ke printer default Windows.' : this.p ? 'Printer struk disimpan: ' + this.p : 'Struk dicetak lewat browser (printer struk dikosongkan).', 'success', 3500); }
               catch (e) { this.p = this.saved; HM.toast((e.data && e.data.error) || e.message, 'error', 6000); }
             },
             async test() {
@@ -43,8 +43,9 @@
             <div style="flex:1">
               <select class="select" id="rp" name="receipt_printer" x-model="p" @change="save()">
                 <option value="">— Lewat browser (muncul dialog Print) —</option>
-                <% printers.forEach((n) => { %><option value="<%= n %>"><%= n %></option><% }) %>
-                <% if (cfg.receipt_printer && !printers.includes(cfg.receipt_printer)) { %><option value="<%= cfg.receipt_printer %>"><%= cfg.receipt_printer %> (tidak terhubung)</option><% } %>
+                <option value="<%= DEFAULT_PRINTER %>">Printer default Windows<%= defaultPrinter ? ' (sekarang: ' + defaultPrinter + ')' : ' (belum ada)' %></option>
+                <% printers.forEach((n) => { %><option value="<%= n %>"><%= n %><%= n === defaultPrinter ? '  ★ default' : '' %></option><% }) %>
+                <% if (cfg.receipt_printer && cfg.receipt_printer !== DEFAULT_PRINTER && !printers.includes(cfg.receipt_printer)) { %><option value="<%= cfg.receipt_printer %>"><%= cfg.receipt_printer %> (tidak terhubung)</option><% } %>
               </select>
             </div>
             <button class="btn" type="button" @click="test()" :disabled="busy"><%- icon('printer', 'sm') %> <span x-text="busy ? 'Mencetak…' : 'Cetak tes'"></span></button>

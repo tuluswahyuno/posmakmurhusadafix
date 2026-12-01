@@ -32,14 +32,33 @@ async function listPrinters({ fresh = false } = {}) {
   return list;
 }
 
+/** Nilai pengaturan khusus: ikuti printer default Windows. */
+const DEFAULT_PRINTER = '*default*';
+
+/** Nama printer default Windows ('' jika tidak ada). */
+async function defaultPrinter() {
+  if (!isWindows) return '';
+  const r = await run(['-Command', "[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-CimInstance Win32_Printer -Filter 'Default=true' | Select-Object -First 1).Name"], 15000);
+  return r.err ? '' : (r.out.split(/\r?\n/).pop() || '').trim();
+}
+
+/** Terjemahkan nilai pengaturan menjadi nama printer sebenarnya. */
+async function resolvePrinter(setting) {
+  const v = String(setting || '').trim();
+  return v === DEFAULT_PRINTER ? defaultPrinter() : v;
+}
+
 /**
- * Kirim buffer ke printer. Nama printer harus ada di daftar printer Windows.
- * @returns {Promise<{ok:boolean, message:string}>}
+ * Kirim buffer ke printer. Nama printer harus ada di daftar printer Windows
+ * (atau '*default*' = printer default Windows).
+ * @returns {Promise<{ok:boolean, message:string, printer?:string}>}
  */
 async function printRaw(printerName, buffer, docName = 'Struk Husada Mart') {
   if (!isWindows) return { ok: false, message: 'Cetak langsung hanya tersedia di Windows.' };
-  const name = String(printerName || '').trim();
-  if (!name) return { ok: false, message: 'Printer struk belum dipilih di Pengaturan.' };
+  const wanted = String(printerName || '').trim();
+  if (!wanted) return { ok: false, message: 'Printer struk belum dipilih di Pengaturan.' };
+  const name = await resolvePrinter(wanted);
+  if (!name) return { ok: false, message: 'Windows tidak punya printer default. Jadikan printer thermal sebagai printer default, atau pilih printernya langsung di Pengaturan.' };
   const printers = await listPrinters();
   if (!printers.includes(name)) {
     const again = await listPrinters({ fresh: true });
@@ -49,12 +68,13 @@ async function printRaw(printerName, buffer, docName = 'Struk Husada Mart') {
   fs.writeFileSync(tmp, buffer);
   try {
     const r = await run(['-File', SCRIPT, '-Printer', name, '-DataFile', tmp, '-DocName', docName], 25000);
-    if (!r.err && r.out.split(/\r?\n/).pop() === 'OK') return { ok: true, message: 'Struk dikirim ke printer.' };
+    if (!r.err && r.out.split(/\r?\n/).pop() === 'OK') return { ok: true, message: `Struk dikirim ke printer "${name}".`, printer: name };
     const why = (r.out || r.errOut || (r.err && r.err.message) || 'tidak diketahui').split(/\r?\n/).pop();
-    return { ok: false, message: `Gagal mencetak ke "${name}": ${why}` };
+    console.error(`[cetak] gagal ke "${name}": ${why}`);
+    return { ok: false, message: `Gagal mencetak ke "${name}": ${why}`, printer: name };
   } finally {
     fs.unlink(tmp, () => {});
   }
 }
 
-module.exports = { listPrinters, printRaw, isWindows };
+module.exports = { listPrinters, printRaw, defaultPrinter, resolvePrinter, DEFAULT_PRINTER, isWindows };

@@ -19,7 +19,7 @@ async function mode() {
 
 router.get('/api/print/mode', async (req, res) => {
   const m = await mode();
-  res.json({ mode: m.server ? 'server' : 'browser', printer: m.name });
+  res.json({ mode: m.server ? 'server' : 'browser', printer: m.server ? await printer.resolvePrinter(m.name) : '', admin: req.user.role === 'ADMIN' });
 });
 
 router.get('/api/print/printers', requireAdmin, async (req, res) => {

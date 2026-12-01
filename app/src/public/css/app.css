@@ -721,3 +721,7 @@ input[type=number].input { -moz-appearance: textfield; appearance: textfield; }
 .input-group .pw-toggle .icon, .pw-toggle svg { position: static; transform: none; }
 input::-ms-reveal, input::-ms-clear { display: none; } /* sembunyikan tombol mata bawaan Edge agar tidak dobel */
 .input-group > .icon { z-index: 2; }
+
+/* Peringatan mode cetak di kasir */
+.print-warn { display: flex; gap: 10px; align-items: center; padding: 8px 20px; background: var(--amber-50); color: #7a2e04; border-bottom: 1px solid #f8d4a6; font-size: 13px; }
+.print-warn a { color: #7a2e04; text-decoration: underline; font-weight: 600; }
