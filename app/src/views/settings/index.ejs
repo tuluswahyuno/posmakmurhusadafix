@@ -83,14 +83,27 @@
 
 <div class="card" style="margin-top:16px">
   <div class="card-head">
-    <div><h2>Backup database</h2><div class="sub">Otomatis setiap hari pukul 22.00, menyimpan <%= backups.length %> file terakhir di folder <span class="mono">app/backups</span>.</div></div>
-    <form method="post" action="/settings/backup"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn" type="submit"><%- icon('database', 'sm') %> Backup sekarang</button></form>
+    <div><h2>Backup database</h2>
+      <div class="sub">Otomatis setiap hari pukul 22.00 (jika aplikasi menyala). Disimpan di folder <span class="mono">app/backups</span>.
+        <% if (backups.length) { const last = backups[0]; const hrs = (Date.now() - last.time) / 3600000; %>
+          <br>Terakhir backup: <b><%= fmt.longDate(last.time) %>, pukul <%= fmt.pad(last.time.getHours()) %>.<%= fmt.pad(last.time.getMinutes()) %></b>
+          <span class="<%= hrs > 48 ? 'neg' : 'muted' %>">(<%= hrs < 1 ? Math.max(1, Math.round(hrs * 60)) + ' menit lalu' : hrs < 48 ? Math.round(hrs) + ' jam lalu' : Math.round(hrs / 24) + ' hari lalu' %>)</span>
+        <% } else { %><br><b class="neg">Belum pernah backup.</b><% } %>
+      </div>
+    </div>
+    <form method="post" action="/settings/backup"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn" type="submit" onclick="this.disabled=true;this.form.submit();this.lastChild.textContent=' Membuat backup…'"><%- icon('database', 'sm') %><span> Backup sekarang</span></button></form>
   </div>
   <table class="table compact">
-    <thead><tr><th>File</th><th class="r">Ukuran</th></tr></thead>
+    <thead><tr><th>Waktu backup</th><th>File</th><th class="r">Ukuran</th><th class="r"></th></tr></thead>
     <tbody>
-    <% backups.slice(0, 10).forEach((b) => { %><tr><td class="mono small"><%= b.name %></td><td class="r small"><%= fmt.num2(b.size / 1024) %> KB</td></tr><% }) %>
+    <% backups.slice(0, 10).forEach((b, i) => { %><tr>
+      <td><b><%= fmt.longDate(b.time) %></b> <span class="muted">pukul <%= fmt.pad(b.time.getHours()) %>.<%= fmt.pad(b.time.getMinutes()) %>.<%= fmt.pad(b.time.getSeconds()) %></span><% if (i === 0) { %> <span class="badge">terbaru</span><% } %></td>
+      <td class="mono small muted"><%= b.name %></td>
+      <td class="r small"><%= b.size >= 1048576 ? fmt.num2(b.size / 1048576) + ' MB' : fmt.num2(b.size / 1024) + ' KB' %></td>
+      <td class="r"><a class="btn btn-sm" href="/settings/backup/<%= encodeURIComponent(b.name) %>" download><%- icon('download', 'sm') %> Unduh</a></td>
+    </tr><% }) %>
     </tbody>
   </table>
+  <% if (backups.length > 10) { %><div class="hint" style="padding:8px 16px">Menampilkan 10 dari <%= backups.length %> file backup.</div><% } %>
   <% if (!backups.length) { %><div class="empty">Belum ada backup.</div><% } %>
 </div>

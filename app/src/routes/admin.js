@@ -10,7 +10,7 @@ const fmt = require('../lib/format');
 const { ym } = fmt;
 const voucherService = require('../services/voucherService');
 const { requireAdmin } = require('../middleware/auth');
-const { runBackup, listBackups } = require('../../scripts/backup');
+const { runBackup, listBackups, backupPath } = require('../../scripts/backup');
 const printer = require('../lib/printer');
 const router = express.Router();
 router.use(['/users', '/settings', '/master', '/vouchers', '/audit'], requireAdmin);
@@ -221,6 +221,14 @@ router.post('/settings/backup', async (req, res) => {
     req.flash('error', e.message);
   }
   res.redirect('/settings');
+});
+
+// Unduh file backup (admin saja — /settings dilindungi requireAdmin)
+router.get('/settings/backup/:name', async (req, res) => {
+  const full = backupPath(req.params.name);
+  if (!full) { req.flash('error', 'File backup tidak ditemukan.'); return res.redirect('/settings'); }
+  await audit({ userId: req.user.id, action: 'BACKUP_DOWNLOAD', entity: 'backup', entityId: req.params.name });
+  res.download(full, req.params.name);
 });
 
 // ================= Audit log =================
