@@ -16,7 +16,28 @@
             <label class="<%= cfg.paper_width === '58' ? 'on' : '' %>"><input type="radio" name="paper_width" value="58" class="sr-only" <%= cfg.paper_width === '58' ? 'checked' : '' %> onchange="this.closest('.seg').querySelectorAll('label').forEach(l=>l.classList.toggle('on', l.contains(this)))"> 58 mm</label>
             <label class="<%= cfg.paper_width === '80' ? 'on' : '' %>"><input type="radio" name="paper_width" value="80" class="sr-only" <%= cfg.paper_width === '80' ? 'checked' : '' %> onchange="this.closest('.seg').querySelectorAll('label').forEach(l=>l.classList.toggle('on', l.contains(this)))"> 80 mm</label>
           </div>
-          <div class="hint">Agar struk langsung tercetak tanpa jendela dialog, gunakan shortcut Chrome khusus kasir (mode kiosk). Langkahnya ada di panduan README.</div></div>
+          </div>
+        <div class="field" x-data="{ p: <%= JSON.stringify(cfg.receipt_printer || '') %>, busy: false,
+            async test() {
+              if (!this.p) { HM.toast('Pilih printer struk dulu.', 'error'); return; }
+              this.busy = true;
+              try { const r = await HM.api('/api/print/test', { method: 'POST', body: { printer: this.p } }); HM.toast(r.message + ' Periksa kertas yang keluar.', 'success', 5000); }
+              catch (e) { HM.toast((e.data && e.data.message) || e.message, 'error', 7000); }
+              finally { this.busy = false; }
+            } }">
+          <label for="rp">Printer struk (cetak otomatis tanpa dialog)</label>
+          <div style="display:flex;gap:8px;align-items:flex-start">
+            <div style="flex:1">
+              <select class="select" id="rp" name="receipt_printer" x-model="p">
+                <option value="">— Lewat browser (muncul dialog Print) —</option>
+                <% printers.forEach((n) => { %><option value="<%= n %>"><%= n %></option><% }) %>
+                <% if (cfg.receipt_printer && !printers.includes(cfg.receipt_printer)) { %><option value="<%= cfg.receipt_printer %>"><%= cfg.receipt_printer %> (tidak terhubung)</option><% } %>
+              </select>
+            </div>
+            <button class="btn" type="button" @click="test()" :disabled="busy"><%- icon('printer', 'sm') %> <span x-text="busy ? 'Mencetak…' : 'Cetak tes'"></span></button>
+          </div>
+          <div class="hint">Pilih printer thermal kasir. Struk penjualan &amp; tutup shift langsung keluar dari printer ini setelah Bayar — dari jendela mana pun (kasir maupun admin). Laporan/PDF A4 tetap memakai dialog Print. Jika printer bermasalah, struk otomatis dicetak lewat browser.<% if (!isWindows) { %> <b>Cetak langsung hanya tersedia di Windows.</b><% } %></div>
+        </div>
       </div>
     </div>
     <div class="stack">

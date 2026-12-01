@@ -44,7 +44,9 @@ function New-Link($name, $script, $desc, $extra = '') {
   $lnk.WindowStyle = 7
   $lnk.Save()
 }
-New-Link 'Husada Mart' 'start-husada.ps1' 'Kasir Husada Mart - struk langsung tercetak otomatis' '-Mode kasir'
-New-Link 'Husada Mart Admin' 'start-husada.ps1' 'Husada Mart untuk admin - laporan/PDF A4 dicetak lewat dialog Print' '-Mode admin'
+New-Link 'Husada Mart' 'start-husada.ps1' 'Nyalakan Laragon, MySQL, dan aplikasi kasir Husada Mart'
 New-Link 'Matikan Husada Mart' 'stop-husada.ps1' 'Matikan server aplikasi Husada Mart'
-Write-Host "Ikon dibuat di Desktop: 'Husada Mart', 'Husada Mart Admin', dan 'Matikan Husada Mart'."
+# ikon "Husada Mart Admin" versi lama tidak diperlukan lagi (struk dicetak otomatis oleh server)
+$old = Join-Path $desktop 'Husada Mart Admin.lnk'
+if (Test-Path $old) { Remove-Item $old -Force }
+Write-Host "Ikon dibuat di Desktop: 'Husada Mart' dan 'Matikan Husada Mart'."

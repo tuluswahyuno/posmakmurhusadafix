@@ -11,6 +11,7 @@ const { ym } = fmt;
 const voucherService = require('../services/voucherService');
 const { requireAdmin } = require('../middleware/auth');
 const { runBackup, listBackups } = require('../../scripts/backup');
+const printer = require('../lib/printer');
 const router = express.Router();
 router.use(['/users', '/settings', '/master', '/vouchers', '/audit'], requireAdmin);
 
@@ -168,11 +169,13 @@ router.post('/vouchers/issue', async (req, res) => {
 
 // ================= Pengaturan =================
 router.get('/settings', async (req, res) => {
-  res.page('settings/index', { title: 'Pengaturan', cfg: await settings.all(), backups: listBackups() });
+  res.page('settings/index', { title: 'Pengaturan', cfg: await settings.all(), backups: listBackups(), printers: await printer.listPrinters({ fresh: true }), isWindows: printer.isWindows });
 });
 
 router.post('/settings', async (req, res) => {
   const before = await settings.all();
+  const wantPrinter = String(req.body.receipt_printer || '').trim();
+  if (wantPrinter && wantPrinter !== before.receipt_printer && !(await printer.listPrinters({ fresh: true })).includes(wantPrinter)) fail('Printer struk yang dipilih tidak ditemukan di Windows.');
   const d = {
     store_name: v.str(req.body.store_name, 'Nama toko', { max: 60 }),
     store_address: v.str(req.body.store_address, 'Alamat', { required: false, max: 150 }) || '',
@@ -183,6 +186,7 @@ router.post('/settings', async (req, res) => {
     voucher_start_period: v.period(req.body.voucher_start_period, 'Periode mulai voucher'),
     allow_negative_stock: v.bool(req.body.allow_negative_stock) ? '1' : '0',
     voucher_allow_forfeit: v.bool(req.body.voucher_allow_forfeit) ? '1' : '0',
+    receipt_printer: wantPrinter,
     voucher_early_days: String(v.int(req.body.voucher_early_days ?? 3, 'Terbitkan lebih awal', { min: 0, max: 10 })),
   };
   await settings.set(d);

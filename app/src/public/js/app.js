@@ -45,6 +45,29 @@
         o.start(); o.stop(ctx.currentTime + (ok ? 0.06 : 0.25));
       } catch (_) { /* tanpa suara */ }
     },
+    /** Cetak lewat browser (cadangan): halaman struk dimuat di iframe tersembunyi lalu window.print(). */
+    printViaBrowser(url) {
+      let f = document.getElementById('receiptFrame');
+      if (!f) { f = document.createElement('iframe'); f.id = 'receiptFrame'; f.title = 'cetak'; f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0'; document.body.appendChild(f); }
+      f.src = url;
+    },
+    /**
+     * Cetak struk: utamakan cetak langsung oleh server ke printer thermal (tanpa dialog).
+     * Jika printer struk belum diatur / gagal -> otomatis lewat browser.
+     * kind: 'sale' | 'shift'
+     */
+    async printStruk(kind, id, { copy = false, fallbackUrl } = {}) {
+      try {
+        const r = await HM.api(`/api/print/${kind}/${id}`, { method: 'POST', body: { copy } });
+        if (r.ok) { HM.toast(copy ? 'Salinan struk dicetak.' : 'Struk dicetak.', 'success', 2000); return true; }
+        if (r.mode === 'browser') { HM.printViaBrowser(fallbackUrl); return true; }
+      } catch (e) {
+        const msg = (e.data && (e.data.message || e.data.error)) || e.message;
+        HM.toast(`${msg} — dicetak lewat browser.`, 'error', 6000);
+      }
+      HM.printViaBrowser(fallbackUrl);
+      return false;
+    },
   };
 
   // Input uang: tampilkan pemisah ribuan saat mengetik (class="money-input").

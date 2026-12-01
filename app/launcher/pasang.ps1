@@ -95,7 +95,7 @@ Pop-Location
 Step 'Membuat ikon di Desktop'
 if ($Uji) { Ok '(mode uji: ikon tidak dibuat)' } else {
   & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Here 'buat-shortcut.ps1')
-  Ok 'Ikon "Husada Mart" (kasir, struk otomatis), "Husada Mart Admin" (laporan A4), dan "Matikan Husada Mart" dibuat'
+  Ok 'Ikon "Husada Mart" dan "Matikan Husada Mart" dibuat'
 }
 
 Write-Host ''

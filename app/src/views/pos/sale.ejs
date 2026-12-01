@@ -8,7 +8,7 @@
   </div>
   <div class="actions">
     <a class="btn" href="/pdf/sale/<%= sale.id %>" target="_blank"><%- icon('file-down', 'sm') %> Nota PDF (A4)</a>
-    <a class="btn" href="/sales/<%= sale.id %>/receipt?copy=1" target="_blank"><%- icon('printer', 'sm') %> Cetak ulang struk</a>
+    <button class="btn" type="button" onclick="HM.printStruk('sale', <%= sale.id %>, { copy: true, fallbackUrl: '/sales/<%= sale.id %>/receipt?copy=1' })"><%- icon('printer', 'sm') %> Cetak ulang struk</button>
   </div>
 </div>
 <%- include('../partials/print-head', { docTitle: 'Nota Penjualan', docSub: sale.invoice_no + (sale.status === 'VOID' ? ' — DIBATALKAN' : ''),

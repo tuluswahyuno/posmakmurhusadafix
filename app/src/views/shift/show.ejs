@@ -15,7 +15,7 @@
   </div>
   <div class="actions">
     <% if (!open) { %>
-      <a class="btn" href="/shift/<%= sh.id %>/struk" target="_blank"><%- icon('printer', 'sm') %> Cetak struk</a>
+      <button class="btn" type="button" onclick="HM.printStruk('shift', <%= sh.id %>, { fallbackUrl: '/shift/<%= sh.id %>/struk' })"><%- icon('printer', 'sm') %> Cetak struk</button>
       <a class="btn btn-primary" href="/pdf/shift/<%= sh.id %>" target="_blank"><%- icon('file-down', 'sm') %> Laporan PDF (A4)</a>
     <% } %>
     <% if (open && (isAdmin || sh.user_id === user.id)) { %>
@@ -26,7 +26,7 @@
 
 <% if (justClosed) { %>
   <div class="alert success"><%- icon('circle-check') %><span>Shift berhasil ditutup. Struk laporan sedang dicetak. Serahkan uang laci beserta struk/laporan ke admin.</span></div>
-  <iframe src="/shift/<%= sh.id %>/struk" style="position:fixed;width:0;height:0;border:0" title="cetak"></iframe>
+  <script>window.addEventListener('load', function () { HM.printStruk('shift', <%= sh.id %>, { fallbackUrl: '/shift/<%= sh.id %>/struk' }); });</script>
 <% } %>
 <% if (sh.changedAfterClose) { %>
   <div class="alert warn"><%- icon('triangle-alert') %><span>Ada transaksi shift ini yang dibatalkan (void) setelah shift ditutup. Angka laporan di bawah adalah angka saat tutup shift.</span></div>

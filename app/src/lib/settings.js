@@ -12,6 +12,7 @@ const DEFAULTS = {
   allow_negative_stock: '0',
   voucher_allow_forfeit: '0',
   voucher_early_days: '3',
+  receipt_printer: '',
 };
 let cache = null;
 

@@ -266,9 +266,8 @@ window.posApp = function (cfg) {
       } finally { this.saving = false; }
     },
     printReceipt(id, copy = false) {
-      let f = document.getElementById('receiptFrame');
-      if (!f) { f = document.createElement('iframe'); f.id = 'receiptFrame'; f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0'; document.body.appendChild(f); }
-      f.src = `/sales/${id}/receipt${copy ? '?copy=1' : ''}`;
+      // langsung ke printer thermal lewat server; cadangan otomatis lewat browser
+      HM.printStruk('sale', id, { copy, fallbackUrl: `/sales/${id}/receipt${copy ? '?copy=1' : ''}` });
     },
     newTransaction() {
       this.cart = []; this.member = null; this.vouchers = []; this.voucherCount = 0;

@@ -10,7 +10,8 @@ param([switch]$OnlyMySql, [string]$LaragonPath = '', [ValidateSet('kasir', 'admi
 $LaragonDir  = ''                    # folder Laragon; kosong = dicari otomatis (contoh isi manual: 'D:\laragon')
 $Port        = 3000                  # port aplikasi (sama dengan PORT di .env)
 $StartPage   = '/'                   # halaman awal ('/' = login, kasir otomatis ke /pos)
-$SilentPrintKasir = $true            # $false = mode kasir juga memakai dialog Print
+$SilentPrintKasir = $false           # struk sudah dicetak otomatis oleh server (Pengaturan > Printer struk).
+                                     # $true = jendela kasir juga cetak tanpa dialog lewat Chrome (cadangan)
 # ------------------------------------------------
 $SilentPrint = ($Mode -eq 'kasir') -and $SilentPrintKasir
 

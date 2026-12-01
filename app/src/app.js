@@ -94,6 +94,7 @@ function createApp({ sessionStore } = {}) {
   app.use(require('./routes/reports'));
   app.use(require('./routes/admin'));
   app.use(require('./routes/pdf'));
+  app.use(require('./routes/print'));
 
   app.use((req, res) => {
     if (wantsJson(req)) return res.status(404).json({ error: 'Tidak ditemukan.' });

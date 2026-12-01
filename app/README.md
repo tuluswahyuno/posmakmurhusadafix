@@ -91,12 +91,13 @@ Repository: `https://github.com/tuluswahyuno/posmakmurhusadafix` (berisi kode ap
 - Semua dokumen A4 berupa **PDF** yang dibuat server (pdfmake): laporan (12 jenis), nota penjualan, bukti penerimaan barang, berita acara stok opname, kartu stok, lembar stok (untuk hitung fisik), laporan tutup shift, rekap harian kasir. Lengkap dengan kop toko, tabel, tanda tangan, dan nomor halaman.
 - Klik tombol PDF → dokumen terbuka di tab baru → tombol cetak/unduh di pojok kanan atas. Jika Chrome langsung mengunduh, ubah di Chrome: *Setelan → Privasi dan keamanan → Setelan situs → Dokumen PDF → Buka PDF di Chrome*.
 - Struk penjualan & struk tutup shift memakai format thermal 58/80 mm (pilih di Pengaturan). Panjang kertas otomatis mengikuti isi struk, lebar memakai area cetak penuh (72 mm untuk 80 mm, 48 mm untuk 58 mm).
-- **Cetak struk otomatis (tanpa klik Print):**
-  1. Jadikan printer thermal sebagai **printer default** Windows (Settings > Printers: matikan *"Let Windows manage my default printer"*, lalu klik printer thermal > *Set as default*).
-  2. Buka aplikasi lewat ikon **Husada Mart** (mode kasir) — struk langsung keluar setelah *Bayar*.
-  3. Untuk laporan / PDF A4 gunakan ikon **Husada Mart Admin** (dialog Print muncul, bisa pilih printer A4). Jangan cetak A4 dari jendela kasir karena akan langsung terkirim ke printer thermal.
-  - Setelah memperbarui aplikasi, tutup dulu semua jendela Husada Mart sebelum membukanya lagi agar pengaturan cetak berlaku.
-  - Jika struk masih tampak kecil: di *Printing Preferences* printer thermal pilih ukuran kertas 80 mm (mis. "80 x 297 mm"/"Roll paper 80") dan skala 100%.
+- **Cetak struk otomatis (tanpa klik Print):** struk dicetak langsung oleh server ke printer thermal (perintah ESC/POS), dari jendela mana pun — akun kasir maupun admin.
+  1. Pasang driver printer thermal seperti biasa sampai printernya muncul di Windows.
+  2. Login admin > **Pengaturan** > **Printer struk** > pilih printer thermal > klik **Cetak tes** (harus keluar kertas "TES PRINTER STRUK") > **Simpan pengaturan**.
+  3. Selesai: setelah *Bayar*, struk langsung keluar. Struk tutup shift & *Cetak ulang struk* juga langsung keluar.
+  - Laporan / PDF A4 tetap memakai dialog Print biasa (bisa pilih printer A4).
+  - Jika printer struk mati/terputus, aplikasi memberi pesan dan otomatis mencetak lewat browser (dialog Print) agar kasir tidak terhambat.
+  - Printer harus mendukung ESC/POS (hampir semua printer struk thermal: Epson TM, Xprinter, dll.). Printer label (mis. mode TSPL) tidak cocok untuk struk.
 
 ## 6. Printer & scanner
 
