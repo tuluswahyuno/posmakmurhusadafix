@@ -6,7 +6,7 @@ const DEFAULTS = {
   store_address: '',
   store_phone: '',
   receipt_footer: 'Terima kasih',
-  paper_width: '58',
+  paper_width: '80',
   voucher_value: '50000',
   voucher_start_period: '2026-12',
   allow_negative_stock: '0',

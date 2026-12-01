@@ -297,7 +297,7 @@ INSERT INTO settings (`key`, `value`) VALUES
   ('store_address', 'Jl. R. Ngt. Tjitrosantjoko No. 10, Gemolong, Sragen'),
   ('store_phone', ''),
   ('receipt_footer', 'Terima kasih telah berbelanja di Husada Mart'),
-  ('paper_width', '58'),
+  ('paper_width', '80'),
   ('voucher_value', '50000'),
   ('voucher_start_period', '2026-12'),
   ('allow_negative_stock', '0');

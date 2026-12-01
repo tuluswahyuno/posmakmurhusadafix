@@ -27,7 +27,9 @@ router.get('/api/print/printers', requireAdmin, async (req, res) => {
 });
 
 router.post('/api/print/test', requireAdmin, async (req, res) => {
-  const store = await settings.all();
+  const saved = await settings.all();
+  // pakai lebar kertas yang sedang dipilih di layar (walau belum disimpan)
+  const store = { ...saved, paper_width: ['58', '80'].includes(String(req.body.paper_width)) ? String(req.body.paper_width) : saved.paper_width };
   const name = String(req.body.printer || store.receipt_printer || '').trim();
   const r = await printer.printRaw(name, escpos.testReceipt(store, name), 'Tes printer Husada Mart');
   res.status(r.ok ? 200 : 422).json(r);
