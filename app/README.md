@@ -55,6 +55,15 @@ Internet tidak diperlukan (library aplikasi ikut ter-copy). Scanner barcode USB 
 - Pengaturan ikon ada di bagian atas `launcher/start-husada.ps1` (port, cetak struk tanpa dialog `$SilentPrint`, dan lokasi Laragon manual `$LaragonDir` bila tidak terdeteksi otomatis).
 - Catatan kejadian/error ada di folder `logs\`.
 
+### Update aplikasi lewat git
+
+Repository: `https://github.com/tuluswahyuno/posmakmurhusadafix` (berisi kode aplikasi + Node.js portable + library; **tanpa** `.env`, logs, backup, dan file Excel).
+
+- **Di PC pengembang:** ubah aplikasi → `git commit` → `git push`.
+- **Di PC koperasi, sekali saja:** instal *Git for Windows*, lalu klik dua kali `app/SAMBUNG-KE-GIT.bat` dan tempel alamat repository. Folder hasil copy disambungkan ke git; `.env`, database, logs, backup tetap utuh.
+- **Setiap ada versi baru:** klik dua kali `app/UPDATE-HUSADA-MART.bat` → server dimatikan, `git pull`, struktur database diperbarui, aplikasi dinyalakan lagi.
+- Atau dari awal (PC baru): `git clone` repository, copy 2 file Excel ke folder utama, lalu jalankan `PASANG-HUSADA-MART.bat`.
+
 ## 3. Pemakaian harian
 
 - **Kasir:** buka `/pos`. Scan barcode atau ketik nama barang lalu tekan Enter. Tombol pintas:
