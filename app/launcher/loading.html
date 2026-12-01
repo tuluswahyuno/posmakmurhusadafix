@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Husada Mart</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; place-items: center; font-family: 'Segoe UI', system-ui, sans-serif; color: #e6e9f7;
+    background: radial-gradient(900px 500px at -10% -20%, #4361ee 0%, transparent 55%), radial-gradient(700px 400px at 120% 120%, #070d24 0%, transparent 60%), #101a3d; }
+  .box { text-align: center; }
+  .mark { width: 76px; height: 76px; border-radius: 20px; margin: 0 auto 22px; display: grid; place-items: center; font-weight: 800; font-size: 28px; color: #fff;
+    background: linear-gradient(135deg, #5c7cfa, #1f2f6b); box-shadow: 0 16px 40px -12px rgba(0,0,0,.6); }
+  h1 { margin: 0; font-size: 24px; font-weight: 650; letter-spacing: -.01em; color: #fff; }
+  p { margin: 8px 0 0; color: #aab3d6; font-size: 14px; }
+  .bar { width: 240px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.12); margin: 26px auto 0; overflow: hidden; }
+  .bar span { display: block; width: 40%; height: 100%; border-radius: 4px; background: #f2c260; animation: run 1.1s ease-in-out infinite; }
+  @keyframes run { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+  .slow { margin-top: 22px; font-size: 13px; color: #f5cf7a; display: none; max-width: 420px; }
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="mark">HM</div>
+  <h1>Menyiapkan Husada Mart&hellip;</h1>
+  <p id="step">Menyalakan database &amp; server aplikasi</p>
+  <div class="bar"><span></span></div>
+  <div class="slow" id="slow">Butuh waktu lebih lama dari biasanya. Jika muncul jendela pesan, ikuti petunjuknya.<br>Detail ada di folder <b>app\logs\launcher.log</b>.</div>
+</div>
+<script>
+  // Tunggu server siap (cek ikon kecil dari server), lalu pindah ke aplikasi.
+  var target = new URLSearchParams(location.search).get('u') || 'http://localhost:3000/';
+  if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(target)) target = 'http://localhost:3000/';
+  var origin = target.replace(/^(http:\/\/[^/]+).*$/, '$1');
+  var started = Date.now();
+  function check() {
+    var img = new Image();
+    img.onload = function () { document.getElementById('step').textContent = 'Siap!'; location.replace(target); };
+    img.onerror = function () {
+      if (Date.now() - started > 45000) document.getElementById('slow').style.display = 'block';
+      setTimeout(check, 300);
+    };
+    img.src = origin + '/static/img/favicon.svg?t=' + Date.now();
+  }
+  check();
+</script>
+</body>
+</html>

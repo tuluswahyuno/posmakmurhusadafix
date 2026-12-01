@@ -1,6 +1,6 @@
 'use strict';
 const express = require('express');
-const ExcelJS = require('exceljs');
+// exceljs dimuat saat ekspor pertama (server lebih cepat menyala)
 const { REPORTS, resolvePeriod } = require('../services/reportService');
 const { requireAdmin } = require('../middleware/auth');
 const fmt = require('../lib/format');
@@ -27,6 +27,7 @@ router.get('/reports/:key/export', async (req, res) => {
   const r = await build(req);
   if (!r) return res.status(404).send('Laporan tidak ditemukan');
   const { report, period } = r;
+  const ExcelJS = require('exceljs');
   const wb = new ExcelJS.Workbook();
   wb.creator = res.locals.store.store_name;
   const ws = wb.addWorksheet(report.title.slice(0, 31));

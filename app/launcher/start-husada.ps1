@@ -1,10 +1,11 @@
 # =====================================================================
-#  Husada Mart - jalankan semua dengan sekali klik
-#  1) Laragon + MySQL   2) server aplikasi   3) buka aplikasi di Chrome
+#  Husada Mart - jalankan semua dengan sekali klik (versi cepat)
+#  1) jendela aplikasi langsung tampil (layar "Menyiapkan...")
+#  2) MySQL Laragon dinyalakan langsung (tanpa membuka jendela Laragon)
+#  3) server aplikasi (migrasi database dijalankan oleh server sendiri)
 # =====================================================================
 # -OnlyMySql : hanya pastikan MySQL menyala (dipakai saat pemasangan)
-# -Mode kasir : struk langsung tercetak ke printer default (tanpa dialog Print)
-# -Mode admin : cetak dengan dialog Print (untuk laporan/PDF A4, bisa pilih printer)
+# -Mode      : 'kasir' (bawaan) / 'admin' (profil browser terpisah)
 param([switch]$OnlyMySql, [string]$LaragonPath = '', [ValidateSet('kasir', 'admin')][string]$Mode = 'kasir')
 # --------- PENGATURAN (ubah jika perlu) ---------
 $LaragonDir  = ''                    # folder Laragon; kosong = dicari otomatis (contoh isi manual: 'D:\laragon')
@@ -16,136 +17,134 @@ $SilentPrintKasir = $false           # struk sudah dicetak otomatis oleh server 
 $SilentPrint = ($Mode -eq 'kasir') -and $SilentPrintKasir
 
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Windows.Forms
 $AppDir  = Split-Path -Parent $PSScriptRoot
 $LogDir  = Join-Path $AppDir 'logs'
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 $LogFile = Join-Path $LogDir 'launcher.log'
-function Write-Log($m) { "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $m" | Out-File -Append -Encoding utf8 $LogFile }
+$Clock   = [Diagnostics.Stopwatch]::StartNew()
+function Write-Log($m) { "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] (+$([math]::Round($Clock.Elapsed.TotalSeconds,1))s) $m" | Out-File -Append -Encoding utf8 $LogFile }
 function Show-Error($m) {
   Write-Log "ERROR: $m"
+  Add-Type -AssemblyName System.Windows.Forms
   [System.Windows.Forms.MessageBox]::Show($m + "`n`nDetail: $LogFile", 'Husada Mart', 'OK', 'Error') | Out-Null
   exit 1
 }
-function Test-Port($p) { [bool](Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue) }
-function Wait-Port($p, $seconds) { for ($i = 0; $i -lt $seconds * 2; $i++) { if (Test-Port $p) { return $true }; Start-Sleep -Milliseconds 500 }; return $false }
+# Cek port cepat (~30 ms) dengan koneksi TCP langsung
+function Test-Port($p) {
+  $c = New-Object Net.Sockets.TcpClient
+  try { return $c.ConnectAsync('127.0.0.1', $p).Wait(250) -and $c.Connected } catch { return $false } finally { $c.Close() }
+}
+function Wait-Port($p, $seconds, $proc = $null) {
+  $limit = [DateTime]::Now.AddSeconds($seconds)
+  while ([DateTime]::Now -lt $limit) {
+    if (Test-Port $p) { return $true }
+    if ($proc -and $proc.HasExited) { return $false }   # proses berhenti (error) -> jangan menunggu sia-sia
+    Start-Sleep -Milliseconds 200
+  }
+  return $false
+}
+function Open-App($url) {
+  $openArgs = @{ Url = $url; ProfileName = $(if ($Mode -eq 'admin') { 'browser-admin' } else { 'browser' }) }
+  if ($SilentPrint) { $openArgs.SilentPrint = $true }
+  & (Join-Path $PSScriptRoot 'buka-browser.ps1') @openArgs
+}
+function Get-DiskCommit {
+  try {
+    $gitDir = Join-Path (Split-Path -Parent $AppDir) '.git'
+    $head = (Get-Content (Join-Path $gitDir 'HEAD') -Raw).Trim()
+    if ($head -notlike 'ref:*') { return $head }
+    $ref = $head.Substring(4).Trim()
+    $refFile = Join-Path $gitDir ($ref -replace '/', '\')
+    if (Test-Path $refFile) { return (Get-Content $refFile -Raw).Trim() }
+    $packed = Join-Path $gitDir 'packed-refs'
+    if (Test-Path $packed) { $line = Get-Content $packed | Where-Object { $_ -like "* $ref" } | Select-Object -First 1; if ($line) { return $line.Split(' ')[0] } }
+  } catch { }
+  return ''
+}
 
 Write-Log '=== Mulai ==='
+$url = "http://localhost:$Port$StartPage"
 
-# ---------- 1. Laragon & MySQL ----------
-. (Join-Path $PSScriptRoot 'cari-laragon.ps1')
-if (-not $LaragonDir -and $LaragonPath) { $LaragonDir = $LaragonPath }
-if (-not $LaragonDir) { $LaragonDir = Find-Laragon }
-if ($LaragonDir) { Write-Log "Laragon: $LaragonDir" }
+# ---------- 0. Server sudah jalan & versinya terbaru? langsung buka ----------
+$serverUp = $false; $stale = $false
+if (-not $OnlyMySql -and (Test-Port $Port)) {
+  $serverUp = $true
+  $disk = Get-DiskCommit
+  $running = '?'
+  try { $running = (Invoke-RestMethod -Uri "http://localhost:$Port/api/version" -TimeoutSec 3).commit } catch { }
+  if ($disk -and $running -ne $disk) { $stale = $true; Write-Log "Server versi lama ($running), kode di disk $($disk) - akan di-restart" }
+  else { Open-App $url; Write-Log "Server sudah berjalan, dibuka: $url"; exit 0 }
+}
+
+# ---------- 1. Tampilkan jendela aplikasi segera (layar menunggu) ----------
+if (-not $OnlyMySql) {
+  $loading = (Join-Path $PSScriptRoot 'loading.html') -replace '\\', '/'
+  Open-App ("file:///$loading" + '?u=' + [Uri]::EscapeDataString($url))
+  Write-Log 'Layar menunggu ditampilkan'
+}
+
+# ---------- 2. MySQL ----------
 if (-not (Test-Port 3306)) {
+  . (Join-Path $PSScriptRoot 'cari-laragon.ps1')
+  if (-not $LaragonDir -and $LaragonPath) { $LaragonDir = $LaragonPath }
+  if (-not $LaragonDir) { $LaragonDir = Find-Laragon }
   if (-not $LaragonDir) { Show-Error "Laragon tidak ditemukan di komputer ini.`nInstal Laragon, atau isi lokasinya di bagian atas file launcher\start-husada.ps1 (`$LaragonDir)." }
-  $laragonExe = Join-Path $LaragonDir 'laragon.exe'
-  if (-not (Get-Process laragon -ErrorAction SilentlyContinue) -and (Test-Path $laragonExe)) {
-    Write-Log 'Menjalankan Laragon'
-    Start-Process -FilePath $laragonExe -WindowStyle Minimized
+  Write-Log "Laragon: $LaragonDir"
+  $FirstTime = "MySQL di Laragon belum pernah dinyalakan di komputer ini.`n`nLakukan SEKALI saja:`n1. Buka Laragon`n2. Klik tombol 'Start All' dan tunggu sampai MySQL berjalan`n3. Tutup Laragon (opsional)`n`nSetelah itu klik ikon Husada Mart lagi. Berikutnya tidak perlu lagi."
+
+  # versi MySQL yang dipilih di Laragon (usr\laragon.ini -> [mysql] Version=...)
+  $chosen = $null
+  $lini = Join-Path $LaragonDir 'usr\laragon.ini'
+  if (Test-Path $lini) {
+    $sec = ''
+    foreach ($line in Get-Content $lini) {
+      if ($line -match '^\s*\[(.+)\]') { $sec = $Matches[1].ToLower(); continue }
+      if ($sec -eq 'mysql' -and $line -match '^\s*Version\s*=\s*(.+?)\s*$') { $chosen = $Matches[1] }
+    }
   }
-  if (-not (Wait-Port 3306 20)) {
-    # Laragon tidak otomatis "Start All": jalankan MySQL langsung dengan konfigurasi Laragon
-    $FirstTime = "MySQL di Laragon belum pernah dinyalakan di komputer ini.`n`nLakukan SEKALI saja:`n1. Buka Laragon`n2. Klik tombol 'Start All' dan tunggu sampai MySQL hijau/berjalan`n3. (Disarankan) Menu Preferences > centang 'Start All automatically'`n`nSetelah itu klik ikon Husada Mart lagi. Berikutnya tidak perlu lagi."
+  $mysqlDirs = Get-ChildItem (Join-Path $LaragonDir 'bin\mysql') -Directory -ErrorAction SilentlyContinue |
+    Where-Object { Test-Path (Join-Path $_.FullName 'bin\mysqld.exe') }
+  $mysqlDir = $mysqlDirs | Where-Object { $_.Name -eq $chosen } | Select-Object -First 1
+  if (-not $mysqlDir) { $mysqlDir = $mysqlDirs | Sort-Object Name -Descending | Select-Object -First 1 }
+  if (-not $mysqlDir) { Show-Error "MySQL tidak ditemukan di $LaragonDir\bin\mysql." }
 
-    # versi MySQL yang dipilih di Laragon (usr\laragon.ini -> [mysql] Version=...), jika ada
-    $chosen = $null
-    $lini = Join-Path $LaragonDir 'usr\laragon.ini'
-    if (Test-Path $lini) {
-      $sec = ''
-      foreach ($line in Get-Content $lini) {
-        if ($line -match '^\s*\[(.+)\]') { $sec = $Matches[1].ToLower(); continue }
-        if ($sec -eq 'mysql' -and $line -match '^\s*Version\s*=\s*(.+?)\s*$') { $chosen = $Matches[1] }
-      }
-    }
-    $mysqlDirs = Get-ChildItem (Join-Path $LaragonDir 'bin\mysql') -Directory -ErrorAction SilentlyContinue |
-      Where-Object { Test-Path (Join-Path $_.FullName 'bin\mysqld.exe') }
-    $mysqlDir = $mysqlDirs | Where-Object { $_.Name -eq $chosen } | Select-Object -First 1
-    if (-not $mysqlDir) { $mysqlDir = $mysqlDirs | Sort-Object Name -Descending | Select-Object -First 1 }
-    if (-not $mysqlDir) { Show-Error "MySQL tidak ditemukan di $LaragonDir\bin\mysql." }
+  $ini = Join-Path $mysqlDir.FullName 'my.ini'
+  if (-not (Test-Path $ini)) { Write-Log "my.ini tidak ada: $ini"; Show-Error $FirstTime }
+  $dataDir = $null
+  foreach ($line in Get-Content $ini) { if ($line -match '^\s*datadir\s*=\s*"?([^"]+?)"?\s*$') { $dataDir = $Matches[1].Trim() } }
+  if (-not $dataDir -or -not (Test-Path (Join-Path $dataDir 'mysql'))) { Write-Log "Folder data MySQL belum siap: $dataDir"; Show-Error $FirstTime }
+  $errLog = Join-Path $dataDir 'mysqld.log'
 
-    # konfigurasi & folder data yang disiapkan Laragon saat pertama kali Start All
-    $ini = Join-Path $mysqlDir.FullName 'my.ini'
-    if (-not (Test-Path $ini)) { Write-Log "my.ini tidak ada: $ini"; Show-Error $FirstTime }
-    $dataDir = $null
-    foreach ($line in Get-Content $ini) { if ($line -match '^\s*datadir\s*=\s*"?([^"]+?)"?\s*$') { $dataDir = $Matches[1].Trim() } }
-    if (-not $dataDir -or -not (Test-Path (Join-Path $dataDir 'mysql'))) { Write-Log "Folder data MySQL belum siap: $dataDir"; Show-Error $FirstTime }
-    $errLog = Join-Path $dataDir 'mysqld.log'
-
-    Write-Log "Menjalankan MySQL: $($mysqlDir.FullName) (data: $dataDir)"
-    Start-Process -FilePath (Join-Path $mysqlDir.FullName 'bin\mysqld.exe') -ArgumentList @("--defaults-file=`"$ini`"", "--log-error=`"$errLog`"") -WindowStyle Hidden
-    if (-not (Wait-Port 3306 40)) {
-      if (Test-Path $errLog) {
-        Write-Log '--- 15 baris terakhir log MySQL ---'
-        Get-Content $errLog -Tail 15 | ForEach-Object { Write-Log "  $_" }
-      }
-      Show-Error "MySQL gagal menyala.`nBuka Laragon lalu klik 'Start All', kemudian jalankan shortcut ini lagi.`nPenyebab detail ada di logs\launcher.log."
-    }
+  Write-Log "Menjalankan MySQL: $($mysqlDir.FullName)"
+  $mysqld = Start-Process -FilePath (Join-Path $mysqlDir.FullName 'bin\mysqld.exe') -ArgumentList @("--defaults-file=`"$ini`"", "--log-error=`"$errLog`"") -WindowStyle Hidden -PassThru
+  if (-not (Wait-Port 3306 60 $mysqld)) {
+    if (Test-Path $errLog) { Write-Log '--- 15 baris terakhir log MySQL ---'; Get-Content $errLog -Tail 15 | ForEach-Object { Write-Log "  $_" } }
+    Show-Error "MySQL gagal menyala.`nBuka Laragon lalu klik 'Start All', kemudian jalankan ikon ini lagi.`nPenyebab detail ada di logs\launcher.log."
   }
 }
 Write-Log 'MySQL siap'
 if ($OnlyMySql) { exit 0 }
 
-# ---------- 2. Server aplikasi ----------
-# Node.js bawaan aplikasi (portable) diutamakan; tidak perlu instal Node.js
+# ---------- 3. Server aplikasi ----------
 $bundled = Join-Path $AppDir 'runtime\node\node.exe'
 $node = if (Test-Path $bundled) { $bundled } else { (Get-Command node -ErrorAction SilentlyContinue).Source }
-if (-not $node) {
-  foreach ($c in @("$env:ProgramFiles\nodejs\node.exe", "${env:ProgramFiles(x86)}\nodejs\node.exe")) {
-    if ($c -and (Test-Path $c)) { $node = $c; break }
-  }
-  if (-not $node -and $LaragonDir) {
-    $found = Get-ChildItem (Join-Path $LaragonDir 'bin\nodejs') -Recurse -Filter node.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($found) { $node = $found.FullName }
-  }
-}
-if (-not $node) { Show-Error 'Node.js tidak ditemukan. Instal Node.js 20+ dari nodejs.org.' }
+if (-not $node) { Show-Error 'Node.js tidak ditemukan (app\runtime\node\node.exe hilang). Copy ulang folder aplikasi secara lengkap.' }
 
-# Server sudah jalan tapi kodenya versi lama (mis. habis "git pull")? -> restart agar versi baru & database ikut diperbarui
-if (Test-Port $Port) {
-  $diskCommit = ''
-  try {
-    $gitDir = Join-Path (Split-Path -Parent $AppDir) '.git'
-    $head = (Get-Content (Join-Path $gitDir 'HEAD') -Raw).Trim()
-    if ($head -like 'ref:*') {
-      $ref = $head.Substring(4).Trim()
-      $refFile = Join-Path $gitDir ($ref -replace '/', '\')
-      if (Test-Path $refFile) { $diskCommit = (Get-Content $refFile -Raw).Trim() }
-      elseif (Test-Path (Join-Path $gitDir 'packed-refs')) {
-        $line = Get-Content (Join-Path $gitDir 'packed-refs') | Where-Object { $_ -like "* $ref" } | Select-Object -First 1
-        if ($line) { $diskCommit = $line.Split(' ')[0] }
-      }
-    } else { $diskCommit = $head }
-  } catch { $diskCommit = '' }
-  $running = ''
-  try { $running = (Invoke-RestMethod -Uri "http://localhost:$Port/api/version" -TimeoutSec 5).commit } catch { $running = '?' }
-  if ($diskCommit -and $running -ne $diskCommit) {
-    Write-Log "Versi server ($running) berbeda dengan kode di disk ($diskCommit): restart server"
-    Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
-      $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($_.OwningProcess)"
-      if ($p -and $p.Name -eq 'node.exe' -and $p.CommandLine -like '*server.js*') { Stop-Process -Id $p.ProcessId -Force }
-    }
-    for ($i = 0; $i -lt 20 -and (Test-Port $Port); $i++) { Start-Sleep -Milliseconds 500 }
-  }
+if ($stale) {
+  Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*src\server.js*' -or $_.CommandLine -like '*src/server.js*' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  for ($i = 0; $i -lt 50 -and (Test-Port $Port); $i++) { Start-Sleep -Milliseconds 200 }
 }
 
 if (-not (Test-Port $Port)) {
-  Write-Log 'Memperbarui struktur database (migrasi)'
-  $mig = Start-Process -FilePath $node -ArgumentList 'scripts\migrate.js' -WorkingDirectory $AppDir -WindowStyle Hidden -Wait -PassThru `
-    -RedirectStandardOutput (Join-Path $LogDir 'migrate.log') -RedirectStandardError (Join-Path $LogDir 'migrate-error.log')
-  if ($mig.ExitCode -ne 0) { Show-Error 'Migrasi database gagal. Lihat logs\migrate-error.log.' }
-
   Write-Log "Menjalankan server dengan $node"
   $stamp = Get-Date -Format 'yyyyMMdd'
-  Start-Process -FilePath $node -ArgumentList 'src\server.js' -WorkingDirectory $AppDir -WindowStyle Hidden `
-    -RedirectStandardOutput (Join-Path $LogDir "server-$stamp.log") -RedirectStandardError (Join-Path $LogDir "server-error-$stamp.log")
-  if (-not (Wait-Port $Port 40)) { Show-Error "Server aplikasi gagal menyala. Lihat logs\server-error-$stamp.log." }
+  $errFile = Join-Path $LogDir "server-error-$stamp.log"
+  $srv = Start-Process -FilePath $node -ArgumentList 'src\server.js' -WorkingDirectory $AppDir -WindowStyle Hidden -PassThru `
+    -RedirectStandardOutput (Join-Path $LogDir "server-$stamp.log") -RedirectStandardError $errFile
+  if (-not (Wait-Port $Port 60 $srv)) {
+    $detail = if (Test-Path $errFile) { (Get-Content $errFile -Tail 5) -join "`n" } else { '' }
+    Show-Error "Server aplikasi gagal menyala.`n$detail"
+  }
 }
-Write-Log 'Server siap'
-
-# ---------- 3. Buka aplikasi ----------
-$url = "http://localhost:$Port$StartPage"
-$openArgs = @{ Url = $url; ProfileName = $(if ($Mode -eq 'admin') { 'browser-admin' } else { 'browser' }) }
-if ($SilentPrint) { $openArgs.SilentPrint = $true }
-& (Join-Path $PSScriptRoot 'buka-browser.ps1') @openArgs
-Write-Log "Dibuka: $url"
+Write-Log "Server siap, aplikasi terbuka (total $([math]::Round($Clock.Elapsed.TotalSeconds,1)) detik)"

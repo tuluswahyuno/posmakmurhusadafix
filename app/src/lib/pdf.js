@@ -3,17 +3,23 @@
  * Pembuat dokumen PDF (pdfmake) — kop toko, tabel, tanda tangan, nomor halaman.
  * Semua dokumen cetak A4 dibuat di server, bukan hasil cetak tampilan layar.
  */
-const pdfmake = require('pdfmake');
-const Roboto = require('pdfmake/fonts/Roboto');
+const path = require('path');
 const fmt = require('./format');
 
-pdfmake.addFonts(Roboto);
-// Dokumen tidak boleh mengambil sumber dari luar (gambar/URL)
-pdfmake.setUrlAccessPolicy(() => false);
-// File lokal yang boleh dibaca hanya font bawaan pdfmake
-const path = require('path');
-const FONT_DIR = path.resolve(path.dirname(Roboto.Roboto.normal)).toLowerCase() + path.sep;
-pdfmake.setLocalAccessPolicy((p) => path.resolve(String(p)).toLowerCase().startsWith(FONT_DIR));
+// pdfmake baru dimuat saat pertama kali mencetak PDF (server lebih cepat menyala)
+let pdfmake = null;
+function engine() {
+  if (pdfmake) return pdfmake;
+  pdfmake = require('pdfmake');
+  const Roboto = require('pdfmake/fonts/Roboto');
+  pdfmake.addFonts(Roboto);
+  // Dokumen tidak boleh mengambil sumber dari luar (gambar/URL)
+  pdfmake.setUrlAccessPolicy(() => false);
+  // File lokal yang boleh dibaca hanya font bawaan pdfmake
+  const FONT_DIR = path.resolve(path.dirname(Roboto.Roboto.normal)).toLowerCase() + path.sep;
+  pdfmake.setLocalAccessPolicy((p) => path.resolve(String(p)).toLowerCase().startsWith(FONT_DIR));
+  return pdfmake;
+}
 
 const C = {
   navy: '#1f2f6b', ink: '#141a2e', ink2: '#465069', ink3: '#7a8199', line: '#c9cfdc', zebra: '#f5f7fb',
@@ -205,7 +211,7 @@ function buildDoc({ store, title, subtitle = '', meta = null, content = [], sign
 
 /** Render ke Buffer lalu kirim sebagai PDF inline. */
 async function send(res, docDef, filename) {
-  const buf = await pdfmake.createPdf(docDef).getBuffer();
+  const buf = await engine().createPdf(docDef).getBuffer();
   const safe = String(filename).replace(/[^A-Za-z0-9._-]+/g, '_');
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `inline; filename="${safe}.pdf"`);

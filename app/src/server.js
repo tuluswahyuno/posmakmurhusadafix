@@ -10,6 +10,8 @@ const { nowSql } = require('./lib/format');
 const log = (...a) => console.log(`[${nowSql()}]`, ...a);
 
 async function main() {
+  // perbarui struktur database dulu (sebelumnya proses terpisah di peluncur -> lebih lambat)
+  await require('../scripts/migrate').migrate(config.db, { log: (m) => (/menjalankan|selesai \(/i.test(m) ? log(m.trim()) : null) });
   await db.query('SELECT 1');
   if (!process.env.SESSION_SECRET || config.sessionSecret.length < 32) {
     log('PERINGATAN: SESSION_SECRET di file .env kosong/terlalu pendek. Isi dengan teks acak minimal 32 karakter.');
