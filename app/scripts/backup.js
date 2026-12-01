@@ -19,9 +19,40 @@ function listBackups() {
     .sort((a, b) => (a.name < b.name ? 1 : -1));
 }
 
+/**
+ * Cari mysqldump.exe yang cocok dengan MySQL yang sedang berjalan:
+ * 1) folder MySQL aktif (SELECT @@basedir) -> versi pasti sama
+ * 2) MYSQLDUMP_PATH di .env (jika file-nya ada)
+ * 3) folder Laragon (laragon/bin/mysql/<versi>/bin/mysqldump.exe) di drive mana pun
+ * 4) 'mysqldump' dari PATH
+ */
+async function findMysqldump() {
+  const exe = process.platform === 'win32' ? 'mysqldump.exe' : 'mysqldump';
+  const tried = [];
+  try {
+    const mysql = require('mysql2/promise');
+    const conn = await mysql.createConnection({ host: config.db.host, port: config.db.port, user: config.db.user, password: config.db.password });
+    const [[row]] = await conn.query('SELECT @@basedir AS d');
+    await conn.end();
+    if (row && row.d) { const f = path.join(row.d, 'bin', exe); tried.push(f); if (fs.existsSync(f)) return { file: f, tried }; }
+  } catch (_) { /* lanjut ke cara lain */ }
+  const cfg = config.backup.mysqldump;
+  if (cfg && /[\\/]/.test(cfg)) { tried.push(cfg); if (fs.existsSync(cfg)) return { file: cfg, tried }; }
+  if (process.platform === 'win32') {
+    for (const drive of 'CDEFGH') {
+      const base = path.join(`${drive}:/`, 'laragon', 'bin', 'mysql');
+      if (!fs.existsSync(base)) continue;
+      const dirs = fs.readdirSync(base).sort().reverse();
+      for (const d of dirs) { const f = path.join(base, d, 'bin', exe); if (fs.existsSync(f)) { tried.push(f); return { file: f, tried }; } }
+    }
+  }
+  return { file: 'mysqldump', tried };
+}
+
 /** Backup database dengan mysqldump; simpan N file terakhir. */
-function runBackup() {
+async function runBackup() {
   fs.mkdirSync(config.backup.dir, { recursive: true });
+  const dump = await findMysqldump();
   const file = `${config.db.database}-${stamp()}.sql`;
   const full = path.join(config.backup.dir, file);
   const args = ['-h', config.db.host, '-P', String(config.db.port), '-u', config.db.user,
@@ -29,10 +60,10 @@ function runBackup() {
   const env = { ...process.env };
   if (config.db.password) env.MYSQL_PWD = config.db.password;
   return new Promise((resolve, reject) => {
-    const child = spawn(config.backup.mysqldump, args, { env, windowsHide: true });
+    const child = spawn(dump.file, args, { env, windowsHide: true });
     let err = '';
     child.stderr.on('data', (d) => { err += d; });
-    child.on('error', (e) => reject(new AppError(`mysqldump tidak ditemukan (${e.message}). Atur MYSQLDUMP_PATH di file .env.`, 500)));
+    child.on('error', (e) => reject(new AppError(`Program mysqldump tidak ditemukan (${e.message}). Dicari di: ${dump.tried.join('; ') || '-'}. Isi MYSQLDUMP_PATH di file app/.env dengan lokasi mysqldump.exe di folder Laragon.`, 500)));
     child.on('close', (code) => {
       if (code !== 0) {
         try { fs.unlinkSync(full); } catch (_) { /* abaikan */ }
@@ -49,4 +80,4 @@ if (require.main === module) {
   runBackup().then((f) => console.log('Backup tersimpan:', path.join(config.backup.dir, f)))
     .catch((e) => { console.error(e.message); process.exit(1); });
 }
-module.exports = { runBackup, listBackups };
+module.exports = { runBackup, listBackups, findMysqldump };

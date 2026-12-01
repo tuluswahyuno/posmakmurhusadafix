@@ -212,9 +212,14 @@ router.post('/api/settings/struk', requireAdmin, async (req, res) => {
 });
 
 router.post('/settings/backup', async (req, res) => {
-  const file = await runBackup();
-  await audit({ userId: req.user.id, action: 'BACKUP', entity: 'backup', entityId: file });
-  req.flash('success', `Backup berhasil: ${file}`);
+  try {
+    const file = await runBackup();
+    await audit({ userId: req.user.id, action: 'BACKUP', entity: 'backup', entityId: file });
+    req.flash('success', `Backup berhasil: ${file}`);
+  } catch (e) {
+    console.error('[backup] gagal:', e.message);
+    req.flash('error', e.message);
+  }
   res.redirect('/settings');
 });
 
