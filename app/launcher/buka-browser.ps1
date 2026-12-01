@@ -3,7 +3,8 @@ param(
   [Parameter(Mandatory = $true)][string]$Url,
   [string]$ProfileName = 'browser',
   [int]$WaitPort = 0,
-  [switch]$SilentPrint
+  [switch]$SilentPrint,
+  [string[]]$Extra = @()
 )
 if ($WaitPort -gt 0) {
   for ($i = 0; $i -lt 240; $i++) {
@@ -20,8 +21,9 @@ $browser = @(
 ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if ($browser) {
   $profDir = Join-Path $env:LOCALAPPDATA "HusadaMart\$ProfileName"
-  $bargs = @("--app=$Url", "--user-data-dir=`"$profDir`"", '--no-first-run', '--start-maximized', '--disable-features=Translate')
+  $bargs = @("--app=`"$Url`"", "--user-data-dir=`"$profDir`"", '--no-first-run', '--start-maximized', '--disable-features=Translate')
   if ($SilentPrint) { $bargs += '--kiosk-printing' }
+  $bargs += $Extra
   Start-Process -FilePath $browser -ArgumentList $bargs
 } else {
   Start-Process $Url

@@ -83,8 +83,9 @@ if (-not $OnlyMySql -and (Test-Port $Port)) {
 
 # ---------- 1. Tampilkan jendela aplikasi segera (layar menunggu) ----------
 if (-not $OnlyMySql) {
-  $loading = (Join-Path $PSScriptRoot 'loading.html') -replace '\\', '/'
-  Open-App ("file:///$loading" + '?u=' + [Uri]::EscapeDataString($url))
+  # alamat file di-encode (spasi -> %20) agar folder dengan spasi tetap terbuka
+  $loading = ([Uri](Join-Path $PSScriptRoot 'loading.html')).AbsoluteUri
+  Open-App ($loading + '?u=' + [Uri]::EscapeDataString($url))
   Write-Log 'Layar menunggu ditampilkan'
 }
 
