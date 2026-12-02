@@ -49,7 +49,8 @@
 
         <div class="nav-group">Anggota</div>
         <a href="/members" class="<%= on('/members') %>"><%- icon('users') %> Data Anggota</a>
-        <a href="/vouchers" class="<%= on('/vouchers') %>"><%- icon('ticket') %> Voucher</a>
+        <a href="/vouchers" class="<%= on('/vouchers', true) %>"><%- icon('ticket') %> Voucher</a>
+        <a href="/vouchers/belum" class="<%= on('/vouchers/belum') %>"><%- icon('tickets') %> <span style="white-space:nowrap;letter-spacing:-.015em">Voucher Belum Digunakan</span></a>
 
         <div class="nav-group">Analisis</div>
         <a href="/reports" class="<%= on('/reports') %>"><%- icon('chart-column') %> Laporan</a>

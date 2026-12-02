@@ -185,6 +185,36 @@ async function vouchersReport(from, to) {
   };
 }
 
+/** Total belanja per anggota (dasar perhitungan jasa anggota / SHU). */
+async function memberSpending(from, to) {
+  const rows = await db.query(
+    `SELECT m.id, m.member_no, m.name, m.is_active,
+            COUNT(s.id) AS trx, COALESCE(SUM(s.subtotal), 0) AS belanja,
+            COALESCE(SUM(s.voucher_applied), 0) AS voucher, COALESCE(SUM(s.amount_due), 0) AS bayar,
+            MAX(s.created_at) AS terakhir
+     FROM members m
+     LEFT JOIN sales s ON s.member_id = m.id AND s.status = 'SELESAI' AND s.created_at BETWEEN ? AND ?
+     GROUP BY m.id, m.member_no, m.name, m.is_active
+     HAVING trx > 0 OR m.is_active = 1
+     ORDER BY belanja DESC, m.member_no`, range(from, to));
+  const totals = sumCols(rows, ['trx', 'belanja', 'voucher', 'bayar']);
+  const [umum] = await db.query(
+    "SELECT COUNT(*) AS trx, COALESCE(SUM(subtotal), 0) AS belanja FROM sales WHERE member_id IS NULL AND status = 'SELESAI' AND created_at BETWEEN ? AND ?", range(from, to));
+  const belanjaAktif = rows.filter((r) => r.trx > 0).length;
+  return {
+    title: 'Total Belanja per Anggota',
+    columns: [
+      { key: 'member_no', label: 'No', type: 'text' }, { key: 'name', label: 'Anggota', type: 'text' },
+      { key: 'trx', label: 'Transaksi', type: 'int' }, { key: 'belanja', label: 'Total Belanja', type: 'money' },
+      { key: 'voucher', label: 'Dibayar Voucher', type: 'money' }, { key: 'bayar', label: 'Tunai/QRIS', type: 'money' },
+      { key: 'terakhir', label: 'Belanja Terakhir', type: 'datetime' },
+    ],
+    rows, totals,
+    note: `${belanjaAktif} dari ${rows.length} anggota berbelanja pada periode ini. Total belanja = nilai barang yang dibeli (voucher + tunai/QRIS). ` +
+      `Hanya transaksi yang dicatat atas nama anggota di kasir; penjualan umum tanpa anggota (${umum.trx} transaksi, Rp ${Math.round(Number(umum.belanja)).toLocaleString('id-ID')}) tidak termasuk.`,
+  };
+}
+
 async function cashierRecap(from, to, userId = null) {
   const params = range(from, to);
   let extra = '';
@@ -312,7 +342,8 @@ const REPORTS = {
   pembayaran: { label: 'Metode Pembayaran', group: 'Penjualan', fn: (q, p) => byPayment(p.from, p.to) },
   'rekap-kasir': { label: 'Rekap Kasir', group: 'Penjualan', fn: (q, p) => cashierRecap(p.from, p.to) },
   void: { label: 'Transaksi Void', group: 'Penjualan', fn: (q, p) => voidsReport(p.from, p.to) },
-  voucher: { label: 'Voucher Anggota', group: 'Voucher', fn: (q, p) => vouchersReport(p.from, p.to) },
+  'belanja-anggota': { label: 'Total Belanja per Anggota', group: 'Anggota', fn: (q, p) => memberSpending(p.from, p.to) },
+  voucher: { label: 'Voucher Anggota', group: 'Anggota', fn: (q, p) => vouchersReport(p.from, p.to) },
   pembelian: { label: 'Pembelian', group: 'Persediaan', fn: (q, p) => purchasesReport(p.from, p.to) },
   persediaan: { label: 'Nilai Persediaan', group: 'Persediaan', fn: () => stockValue() },
   'stok-menipis': { label: 'Stok Menipis & Habis', group: 'Persediaan', fn: () => lowStock() },

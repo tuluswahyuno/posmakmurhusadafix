@@ -1,0 +1,169 @@
+<%
+  const bulan = (p) => fmt.BULAN[Number(p.slice(5, 7)) - 1];
+  const short = (p) => bulan(p).slice(0, 3);
+  const q0 = String(query.q || '').toLowerCase();
+  const manual = new Set(manualPeriods);
+  const hasData = years.some((x) => x.pending > 0) || rows.length > 0;
+  // rentang bulan yang dicatat manual, mis. "Februari–November"
+  const manualRange = manualPeriods.length ? bulan(manualPeriods[0]) + (manualPeriods.length > 1 ? '–' + bulan(manualPeriods[manualPeriods.length - 1]) : '') : '';
+%>
+<div class="page-head">
+  <div>
+    <h1>Voucher Belum Digunakan</h1>
+    <div class="sub">Siapa saja yang vouchernya masih ada, dan bulan apa saja. Kotak merah <b>Belum</b> = voucher bulan itu belum digunakan.</div>
+  </div>
+  <div class="actions">
+    <% if (rows.length) { %><a class="btn" href="/vouchers/belum/export?tahun=<%= year %>" id="vbExport" data-base="/vouchers/belum/export?tahun=<%= year %>"><%- icon('file-spreadsheet', 'sm') %> Unduh Excel</a><% } %>
+    <input type="file" id="vbFile" accept=".xlsx" hidden>
+    <button class="btn btn-ghost" type="button" id="vbUpload" title="Muat daftar voucher lama (sebelum sistem kasir) dari file Excel"><%- icon('upload', 'sm') %> Muat Excel voucher lama</button>
+  </div>
+</div>
+
+<div class="vb-years">
+  <span class="muted small">Tahun</span>
+  <% years.forEach((x) => { %>
+    <a href="/vouchers/belum?tahun=<%= x.year %>" class="vb-year <%= x.year === year ? 'on' : '' %>">
+      <span class="y"><%= x.year %></span>
+      <span class="n <%= x.pending ? '' : 'zero' %>"><%= x.pending ? fmt.num(x.pending) + ' belum' : (x.year === year && !rows.length ? 'belum ada' : 'habis') %></span>
+    </a>
+  <% }) %>
+</div>
+
+<% if (!rows.length) { %>
+  <div class="card"><div class="empty"><%- icon('tickets') %>
+    <div><b>Belum ada voucher untuk tahun <%= year %>.</b></div>
+    <div style="margin-top:6px">Voucher bulanan muncul di sini setelah diterbitkan di menu <a href="/vouchers">Voucher</a>.</div>
+  </div></div>
+<% } else { %>
+<div class="vb-summary">
+  <div class="card vb-big">
+    <div class="vb-num" id="vbPending"><%= fmt.num(totals.pending) %></div>
+    <div><div class="strong">voucher belum digunakan</div><div class="muted small">tahun <%= year %></div></div>
+  </div>
+  <div class="card vb-big">
+    <div class="vb-num gold" id="vbWith"><%= fmt.num(totals.withPending) %></div>
+    <div><div class="strong">anggota masih punya voucher</div><div class="muted small">dari <%= fmt.num(totals.names) %> anggota</div></div>
+  </div>
+  <div class="card vb-big">
+    <div class="vb-num green" id="vbUsed"><%= fmt.num(totals.used) %></div>
+    <div><div class="strong">voucher sudah digunakan</div><div class="muted small">tahun <%= year %></div></div>
+  </div>
+</div>
+
+<div class="card" x-data="{ q: <%= JSON.stringify(q0) %>, st: <%= q0 ? "''" : "'belum'" %>, show(el) { const d = el.dataset; return (!this.q || d.s.includes(this.q.trim().toLowerCase())) && (this.st === '' || Number(d.pending) > 0); }, exp() { const a = document.getElementById('vbExport'); a.href = a.dataset.base + (this.st === '' ? '&semua=1' : ''); } }" x-init="exp()">
+  <div class="toolbar">
+    <div class="input-group grow"><%- icon('search', 'sm') %><input class="input" x-model="q" placeholder="Cari nama atau no. anggota…" autofocus></div>
+    <div class="seg">
+      <button type="button" :class="{ on: st === 'belum' }" @click="st = 'belum'; exp()">Yang masih punya voucher</button>
+      <button type="button" :class="{ on: st === '' }" @click="st = ''; exp()">Semua anggota</button>
+    </div>
+  </div>
+  <div class="table-wrap scroll-y" style="max-height:calc(100vh - 340px)">
+    <table class="table compact vb-table" id="vbTable">
+      <thead><tr>
+        <th class="r">No.</th><th>Nama anggota</th>
+        <% periods.forEach((p) => { %><th class="c" title="<%= fmt.periodLabel(p) %>"><%= short(p) %></th><% }) %>
+        <th class="r">Sisa voucher</th>
+      </tr></thead>
+      <tbody>
+      <% rows.forEach((r) => { %>
+        <tr x-show="show($el)" data-s="<%= ((r.memberNo || '') + ' ' + r.name).toLowerCase() %>" data-pending="<%= r.pending %>" data-name="<%= r.name %>">
+          <td class="r mono"><%= r.memberNo || '—' %></td>
+          <td>
+            <% if (r.memberId) { %><a href="/members/<%= r.memberId %>" class="strong" style="color:inherit"><%= r.name %></a><% } else { %><span class="strong"><%= r.name %></span><% } %>
+            <% if (r.left) { %> <span class="badge">Keluar</span><% } else if (!r.memberId) { %> <span class="badge" title="Nama dari Excel ini tidak ditemukan di Data Anggota">Tidak ada di Data Anggota</span><% } else if (r.memberActive === false) { %> <span class="badge">Nonaktif</span><% } %>
+          </td>
+          <% periods.forEach((p) => { const c = r.cells[p]; const lbl = fmt.periodLabel(p); %>
+            <td class="c">
+              <% if (!c) { %><span class="vb na" title="Tidak mendapat voucher <%= lbl %>">–</span>
+              <% } else if (c.src === 'L') { %><button type="button" class="vb <%= c.state === 'BELUM' ? 'blm' : 'sdh' %>" data-id="<%= c.id %>" data-period="<%= lbl %>" title="<%= lbl %> — <%= c.state === 'BELUM' ? 'klik bila voucher sudah diambil' : 'sudah diambil sebelum sistem kasir (klik untuk membatalkan)' %>"><%= c.state === 'BELUM' ? 'Belum' : '✓' %></button>
+              <% } else if (c.state === 'HANGUS') { %><span class="vb exp" title="<%= lbl %> — hangus (lewat masa berlaku <%= fmt.date(c.expiresAt) %>)">Hangus</span>
+              <% } else { %><span class="vb <%= c.state === 'BELUM' ? 'blm' : 'sdh' %>" title="<%= lbl %> — <%= c.state === 'BELUM' ? 'belum digunakan, berlaku s.d. ' + fmt.date(c.expiresAt) : 'sudah digunakan di kasir' %>"><%= c.state === 'BELUM' ? 'Belum' : '✓' %></span><% } %>
+            </td>
+          <% }) %>
+          <td class="r"><span class="badge vb-count <%= r.pending ? 'red' : 'green' %>"><%= r.pending ? r.pending + ' voucher' : 'Habis' %></span></td>
+        </tr>
+      <% }) %>
+      </tbody>
+      <tfoot><tr>
+        <td></td><td>Jumlah anggota yang belum</td>
+        <% periods.forEach((p, i) => { %><td class="c" data-col="<%= i %>"><%= perPeriod[p] %></td><% }) %>
+        <td class="r" id="vbFootTotal"><%= fmt.num(totals.pending) %></td>
+      </tr></tfoot>
+    </table>
+  </div>
+  <div class="card-foot vb-legend">
+    <span><span class="vb blm">Belum</span> voucher belum digunakan</span>
+    <span><span class="vb sdh">✓</span> sudah digunakan</span>
+    <span><span class="vb na">–</span> tidak mendapat voucher bulan itu</span>
+    <span class="muted"><%- icon('info', 'sm') %> Semua voucher <b>Belum</b> bisa dipakai di kasir dan berubah menjadi ✓ otomatis saat dipakai.<% if (manualRange) { %> Kecuali nama yang tidak ada di Data Anggota: klik kotaknya untuk menandai manual.<% } %></span>
+  </div>
+</div>
+<% } %>
+
+<script>
+(function () {
+  const csrf = document.querySelector('meta[name="csrf-token"]').content;
+  // ---- unggah Excel voucher lama
+  const file = document.getElementById('vbFile');
+  const btn = document.getElementById('vbUpload');
+  btn.addEventListener('click', () => file.click());
+  file.addEventListener('change', async () => {
+    const f = file.files[0];
+    if (!f) return;
+    btn.disabled = true;
+    try {
+      const res = await fetch('/vouchers/belum/import', { method: 'POST', credentials: 'same-origin', body: f,
+        headers: { Accept: 'application/json', 'Content-Type': 'application/octet-stream', 'X-CSRF-Token': csrf } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Gagal memuat file.');
+      location.reload();
+    } catch (e) { HM.toast(e.message, 'error', 6000); btn.disabled = false; file.value = ''; }
+  });
+
+  // ---- voucher lama: tandai sudah diambil / batalkan
+  const table = document.getElementById('vbTable');
+  if (!table) return;
+  const body = table.tBodies[0];
+  const recount = () => {
+    const blm = body.querySelectorAll('.vb.blm').length;
+    document.getElementById('vbPending').textContent = HM.num(blm);
+    document.getElementById('vbFootTotal').textContent = HM.num(blm);
+    document.getElementById('vbUsed').textContent = HM.num(body.querySelectorAll('.vb.sdh').length);
+    document.getElementById('vbWith').textContent = HM.num([...body.rows].filter((tr) => Number(tr.dataset.pending) > 0).length);
+    table.querySelectorAll('tfoot [data-col]').forEach((td) => {
+      const col = Number(td.dataset.col) + 2;
+      td.textContent = [...body.rows].filter((tr) => tr.cells[col].querySelector('.vb.blm')).length;
+    });
+    const on = document.querySelector('.vb-year.on .n');
+    if (on) { on.textContent = blm ? HM.num(blm) + ' belum' : 'habis'; on.classList.toggle('zero', !blm); }
+  };
+  table.addEventListener('click', async (e) => {
+    const cell = e.target.closest('button.vb');
+    if (!cell || cell.disabled) return;
+    const tr = cell.closest('tr');
+    const taken = cell.classList.contains('blm');
+    const ok = await HM.confirm(taken
+      ? { title: 'Voucher sudah diambil?', message: `Voucher ${cell.dataset.period} milik ${tr.dataset.name} akan ditandai SUDAH digunakan.`, confirmText: 'Ya, sudah' }
+      : { title: 'Batalkan tanda?', message: `Voucher ${cell.dataset.period} milik ${tr.dataset.name} akan dikembalikan menjadi BELUM digunakan dan bisa dipakai lagi di kasir.`, confirmText: 'Kembalikan', tone: 'warn' });
+    if (!ok) return;
+    cell.disabled = true;
+    try {
+      const r = await HM.api(`/vouchers/belum/${cell.dataset.id}`, { method: 'POST', body: { taken } });
+      if (r.system) { location.reload(); return; }
+      const blm = r.status === 'BELUM';
+      cell.classList.toggle('blm', blm);
+      cell.classList.toggle('sdh', !blm);
+      cell.textContent = blm ? 'Belum' : '✓';
+      const left = tr.querySelectorAll('.vb.blm').length;
+      tr.dataset.pending = left;
+      const badge = tr.querySelector('.vb-count');
+      badge.className = 'badge vb-count ' + (left ? 'red' : 'green');
+      badge.textContent = left ? left + ' voucher' : 'Habis';
+      recount();
+      HM.toast(blm ? `Voucher ${cell.dataset.period} dikembalikan menjadi belum digunakan.` : `Voucher ${cell.dataset.period} ditandai sudah digunakan.`, 'success', 2500);
+    } catch (err) { HM.toast(err.message, 'error', 5000); }
+    cell.disabled = false;
+  });
+})();
+</script>

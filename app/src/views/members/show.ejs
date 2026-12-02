@@ -27,8 +27,11 @@
     <div class="stat-foot" style="color:#7a5410"><%= fmt.rupiah(summary.total) %><%= summary.nearestExpiry ? ' · terdekat hangus ' + fmt.date(summary.nearestExpiry) : '' %></div>
   </div>
   <div class="card stat"><div class="stat-label">Voucher terpakai</div><div class="stat-value"><%= used %></div><div class="stat-foot">dari <%= vouchers.length %> voucher terbit</div></div>
-  <div class="card stat"><div class="stat-label">Transaksi</div><div class="stat-value"><%= sales.filter((s) => s.status === 'SELESAI').length %></div><div class="stat-foot">50 transaksi terakhir</div></div>
+  <div class="card stat"><div class="stat-label"><%- icon('shopping-basket', 'sm') %> Total belanja di koperasi</div><div class="stat-value"><%= fmt.rupiah(spending.total) %></div><div class="stat-foot"><%= fmt.num(spending.trx) %> transaksi · tahun ini <%= fmt.rupiah(spending.this_year) %> · dibayar voucher <%= fmt.rupiah(spending.voucher) %></div></div>
 </div>
+<% if (legacyPending.length) { %>
+  <div class="alert warn" style="margin-bottom:16px"><%- icon('tickets') %><span><b><%= legacyPending.length %> voucher lama belum diambil</b> (sebelum sistem kasir): <%= legacyPending.map((x) => fmt.periodLabel(x.period)).join(', ') %>. <a href="/vouchers/belum?tahun=<%= legacyPending[0].period.slice(0, 4) %>&q=<%= encodeURIComponent(m.name) %>">Lihat di Voucher Belum Digunakan</a></span></div>
+<% } %>
 
 <div class="grid g2">
   <div class="card">

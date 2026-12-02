@@ -18,6 +18,9 @@ async function main() {
   if (!process.env.SESSION_SECRET || config.sessionSecret.length < 32) {
     log('PERINGATAN: SESSION_SECRET di file .env kosong/terlalu pendek. Isi dengan teks acak minimal 32 karakter.');
   }
+  // Daftar voucher lama (Excel) dimuat sekali bila tabelnya masih kosong.
+  await require('./services/legacyVoucherService').autoImport({ log }).catch((e) => log('Muat voucher lama gagal:', e.message));
+  await require('./services/legacyVoucherService').activate({ log }).catch((e) => log('Aktivasi voucher lama gagal:', e.message));
   const app = createApp();
   app.listen(config.port, '0.0.0.0', () => {
     log(`Husada Mart berjalan di http://localhost:${config.port}`);

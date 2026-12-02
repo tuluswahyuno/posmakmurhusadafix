@@ -86,9 +86,22 @@ Repository: `https://github.com/tuluswahyuno/posmakmurhusadafix` (berisi kode ap
 - Opsi *Izinkan sisa hangus* tersedia di Pengaturan (default mati).
 - Nominal dan periode mulai voucher bisa diubah di menu **Pengaturan**.
 
+### Voucher belum digunakan
+
+- Menu **Voucher Belum Digunakan** menampilkan tiap anggota × tiap bulan dalam satu tahun: kotak merah **Belum** = voucher bulan itu belum digunakan, **✓** = sudah, **–** = tidak mendapat voucher bulan itu. Pilih tahun di bagian atas (2026, 2027, ...); tiap tahun menampilkan jumlah voucher yang masih tersisa.
+- Isinya gabungan dua sumber:
+  - **Voucher lama** (sebelum sistem kasir, Februari–November 2026) dari Excel `DATA VOUCHER.xlsx`. Dimuat otomatis saat aplikasi menyala bila file ada di folder data (di sebelah folder `app`) dan daftar masih kosong, atau lewat tombol **Muat Excel voucher lama**. Voucher lama yang **Belum** otomatis menjadi voucher aktif di kasir (nominal sesuai pengaturan, berlaku 1 tahun sejak bulannya) dan berubah menjadi ✓ saat dipakai berbelanja. Hanya nama yang tidak ada di Data Anggota yang dicatat manual (klik kotaknya).
+  - **Voucher sistem** (Desember 2026 dan seterusnya) yang diterbitkan di menu Voucher. Berubah otomatis menjadi ✓ saat dipakai di kasir.
+- Tombol **Unduh Excel** mengunduh daftar tahun yang sedang dibuka.
+
+### Total belanja per anggota
+
+- **Laporan → Total Belanja per Anggota**: jumlah transaksi dan total belanja tiap anggota pada periode terpilih (bisa PDF/Excel). Total belanja sepanjang waktu juga tampil di **Data Anggota** dan halaman detail anggota.
+- Yang dihitung hanya transaksi yang dicatat atas nama anggota di kasir (pilih anggota saat transaksi).
+
 ## 5. Cetak & dokumen PDF
 
-- Semua dokumen A4 berupa **PDF** yang dibuat server (pdfmake): laporan (12 jenis), nota penjualan, bukti penerimaan barang, berita acara stok opname, kartu stok, lembar stok (untuk hitung fisik), laporan tutup shift, rekap harian kasir. Lengkap dengan kop toko, tabel, tanda tangan, dan nomor halaman.
+- Semua dokumen A4 berupa **PDF** yang dibuat server (pdfmake): laporan (13 jenis), nota penjualan, bukti penerimaan barang, berita acara stok opname, kartu stok, lembar stok (untuk hitung fisik), laporan tutup shift, rekap harian kasir. Lengkap dengan kop toko, tabel, tanda tangan, dan nomor halaman.
 - Klik tombol PDF → dokumen terbuka di tab baru → tombol cetak/unduh di pojok kanan atas. Jika Chrome langsung mengunduh, ubah di Chrome: *Setelan → Privasi dan keamanan → Setelan situs → Dokumen PDF → Buka PDF di Chrome*.
 - Struk penjualan & struk tutup shift memakai format thermal 58/80 mm (pilih di Pengaturan). Panjang kertas otomatis mengikuti isi struk, lebar memakai area cetak penuh (72 mm untuk 80 mm, 48 mm untuk 58 mm).
 - **Cetak struk otomatis (tanpa klik Print):** struk dicetak langsung oleh server ke printer thermal (perintah ESC/POS), dari jendela mana pun — akun kasir maupun admin.

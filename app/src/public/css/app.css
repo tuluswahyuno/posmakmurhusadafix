@@ -725,3 +725,31 @@ input::-ms-reveal, input::-ms-clear { display: none; } /* sembunyikan tombol mat
 /* Peringatan mode cetak di kasir */
 .print-warn { display: flex; gap: 10px; align-items: center; padding: 8px 20px; background: var(--amber-50); color: #7a2e04; border-bottom: 1px solid #f8d4a6; font-size: 13px; }
 .print-warn a { color: #7a2e04; text-decoration: underline; font-weight: 600; }
+
+/* ---------- Voucher belum digunakan (tabel anggota x bulan) ---------- */
+.vb-years { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.vb-year { display: inline-flex; align-items: center; gap: 8px; padding: 7px 8px 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink-2); font-weight: 600; text-decoration: none; }
+.vb-year:hover { text-decoration: none; border-color: #c9cfdd; color: var(--ink); }
+.vb-year.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.vb-year .n { font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--red-50); color: var(--red); }
+.vb-year .n.zero { background: var(--green-50); color: var(--green); }
+.vb-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+.vb-big { display: flex; align-items: center; gap: 14px; padding: 14px 18px; }
+.vb-num { font-size: 30px; font-weight: 720; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--red); min-width: 56px; }
+.vb-num.gold { color: var(--gold); }
+.vb-num.green { color: var(--green); }
+@media (max-width: 900px) { .vb-summary { grid-template-columns: 1fr; } }
+.vb-table th.c, .vb-table td.c { text-align: center; padding-left: 4px; padding-right: 4px; }
+.vb-table tfoot td.c { font-variant-numeric: tabular-nums; }
+.vb { display: inline-block; min-width: 50px; padding: 3px 8px; border-radius: 7px; border: 1px solid transparent; font: inherit; font-size: 11.5px; font-weight: 650; line-height: 1.5; text-align: center; white-space: nowrap; }
+.vb.blm { background: var(--red); color: #fff; }
+.vb.sdh { background: transparent; color: var(--green); font-size: 14px; padding-top: 1px; padding-bottom: 1px; }
+.vb.exp { background: #eef0f5; color: var(--ink-3); }
+.vb.na { color: #c3c8d4; min-width: 0; }
+button.vb { cursor: pointer; transition: filter .12s, transform .05s; }
+button.vb:hover { filter: brightness(.93); }
+button.vb.sdh:hover { background: var(--green-50); filter: none; }
+button.vb:active { transform: scale(.95); }
+button.vb:disabled { opacity: .5; cursor: wait; }
+.vb-legend { display: flex; gap: 8px 22px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--ink-2); }
+.vb-legend .vb { min-width: 0; margin-right: 4px; }

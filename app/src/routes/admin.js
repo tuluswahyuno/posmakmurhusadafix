@@ -9,6 +9,7 @@ const { audit } = require('../lib/audit');
 const fmt = require('../lib/format');
 const { ym } = fmt;
 const voucherService = require('../services/voucherService');
+const legacyVouchers = require('../services/legacyVoucherService');
 const { requireAdmin } = require('../middleware/auth');
 const { runBackup, listBackups, backupPath } = require('../../scripts/backup');
 const printer = require('../lib/printer');
@@ -165,6 +166,64 @@ router.post('/vouchers/issue', async (req, res) => {
   const n = await voucherService.issueForPeriod(period, { userId: req.user.id });
   req.flash('success', `Periode ${period}: ${n} voucher baru diterbitkan${n ? '' : ' (semua anggota aktif sudah punya)'}.`);
   res.redirect('/vouchers');
+});
+
+// ================= Voucher belum digunakan (voucher lama dari Excel + voucher sistem) =================
+const pickYear = (q) => (/^20\d{2}$/.test(String(q.tahun || '')) ? String(q.tahun) : String(new Date().getFullYear()));
+
+router.get('/vouchers/lama', (req, res) => res.redirect('/vouchers/belum'));
+
+router.get('/vouchers/belum', async (req, res) => {
+  const data = await legacyVouchers.unusedMatrix(pickYear(req.query));
+  res.page('vouchers/unused', { title: 'Voucher Belum Digunakan', ...data });
+});
+
+// Unggah Excel daftar voucher lama (isi file dikirim apa adanya oleh browser)
+router.post('/vouchers/belum/import', express.raw({ type: 'application/octet-stream', limit: '5mb' }), async (req, res) => {
+  if (!Buffer.isBuffer(req.body) || !req.body.length) fail('Pilih file Excel (.xlsx) daftar voucher terlebih dahulu.');
+  const r = await legacyVouchers.importFile(req.body, { userId: req.user.id });
+  let msg = `${r.names} nama dimuat, ${r.pending} voucher belum diambil.`;
+  if (r.fuzzy.length) msg += ` ${r.fuzzy.length} nama dicocokkan lewat kemiripan ejaan.`;
+  if (r.unmatched.length) msg += ` ${r.unmatched.length} nama tidak ada di Data Anggota.`;
+  req.flash('success', msg);
+  res.json({ ok: true, ...r });
+});
+
+router.get('/vouchers/belum/export', async (req, res) => {
+  const { year, periods, rows, perPeriod, totals } = await legacyVouchers.unusedMatrix(pickYear(req.query));
+  const onlyPending = req.query.semua !== '1';
+  const list = onlyPending ? rows.filter((r) => r.pending > 0) : rows;
+  const month = (p) => fmt.BULAN[Number(p.slice(5, 7)) - 1];
+  const ExcelJS = require('exceljs');
+  const wb = new ExcelJS.Workbook();
+  wb.creator = res.locals.store.store_name;
+  const ws = wb.addWorksheet(`Voucher ${year}`);
+  ws.addRow([res.locals.store.store_name]).font = { bold: true, size: 14 };
+  ws.addRow([`Voucher belum digunakan tahun ${year}${onlyPending ? '' : ' (semua anggota)'}`]).font = { bold: true, size: 12 };
+  ws.addRow([`Per ${fmt.longDate(fmt.ymd())} - ${totals.pending} voucher belum digunakan oleh ${totals.withPending} anggota`]);
+  ws.addRow([]);
+  const header = ws.addRow(['No. Anggota', 'Nama', ...periods.map(month), 'Belum Digunakan', 'Bulan Belum Digunakan']);
+  header.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  header.eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F2F6B' } }; });
+  const mark = (c) => (!c ? '-' : c.state === 'SUDAH' ? 'SDH' : c.state === 'HANGUS' ? 'HANGUS' : 'BLM');
+  for (const r of list) {
+    ws.addRow([r.memberNo ?? '', r.name, ...periods.map((p) => mark(r.cells[p])), r.pending,
+      periods.filter((p) => r.cells[p] && r.cells[p].state === 'BELUM').map(month).join(', ')]);
+  }
+  ws.addRow(['', 'JUMLAH BELUM DIGUNAKAN', ...periods.map((p) => perPeriod[p]), totals.pending, '']).font = { bold: true };
+  ws.getColumn(1).width = 12; ws.getColumn(2).width = 42;
+  periods.forEach((p, i) => { ws.getColumn(i + 3).width = 12; ws.getColumn(i + 3).alignment = { horizontal: 'center' }; });
+  ws.getColumn(periods.length + 3).width = 16; ws.getColumn(periods.length + 4).width = 60;
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="voucher-belum-digunakan_${year}_${fmt.ymd()}.xlsx"`);
+  await wb.xlsx.write(res);
+  res.end();
+});
+
+// Voucher lama: tandai sudah diambil / batalkan (dipanggil dari tabel, JSON)
+router.post('/vouchers/belum/:id', async (req, res) => {
+  const r = await legacyVouchers.setTaken(v.int(req.params.id, 'ID', { min: 1 }), v.bool(req.body.taken), req.user.id);
+  res.json({ ok: true, ...r });
 });
 
 // ================= Pengaturan =================

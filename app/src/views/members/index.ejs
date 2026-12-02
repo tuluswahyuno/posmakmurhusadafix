@@ -1,7 +1,7 @@
 <% const active = rows.filter((r) => r.is_active).length; %>
 <div class="page-head">
   <div><h1>Data Anggota</h1><div class="sub"><%= rows.length %> anggota · <%= active %> aktif · voucher <%= fmt.rupiah(store.voucher_value) %>/bulan</div></div>
-  <div class="actions"><a class="btn" href="/vouchers"><%- icon('ticket', 'sm') %> Voucher</a><a class="btn btn-primary" href="/members/new"><%- icon('user-plus', 'sm') %> Tambah Anggota</a></div>
+  <div class="actions"><a class="btn" href="/reports/belanja-anggota?preset=year"><%- icon('shopping-basket', 'sm') %> Laporan belanja</a><a class="btn" href="/vouchers"><%- icon('ticket', 'sm') %> Voucher</a><a class="btn btn-primary" href="/members/new"><%- icon('user-plus', 'sm') %> Tambah Anggota</a></div>
 </div>
 <div class="card" x-data="{ q: '', st: 'aktif', show(el) { const d = el.dataset; return (!this.q || d.s.includes(this.q.trim().toLowerCase())) && (!this.st || d.st === this.st); } }">
   <div class="toolbar">
@@ -14,14 +14,15 @@
   </div>
   <div class="table-wrap scroll-y" style="max-height:calc(100vh - 230px)">
     <table class="table">
-      <thead><tr><th class="r">No.</th><th>Nama</th><th>Status kepegawaian</th><th>Bergabung</th><th class="r">Voucher aktif</th><th class="r">Nilai</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th class="r">No.</th><th>Nama</th><th>Status kepegawaian</th><th>Bergabung</th><th class="r">Total belanja</th><th class="r">Voucher aktif</th><th class="r">Nilai</th><th>Status</th><th></th></tr></thead>
       <tbody>
       <% rows.forEach((m) => { %>
         <tr x-show="show($el)" data-s="<%= (m.member_no + ' ' + m.name).toLowerCase() %>" data-st="<%= m.is_active ? 'aktif' : 'nonaktif' %>" class="row-link" onclick="if (!event.target.closest('a')) location.href='/members/<%= m.id %>'">
           <td class="r mono"><%= m.member_no %></td>
-          <td><a href="/members/<%= m.id %>" class="strong" style="color:inherit"><%= m.name %></a></td>
+          <td><a href="/members/<%= m.id %>" class="strong" style="color:inherit"><%= m.name %></a><% if (m.legacy_pending) { %> <a class="badge amber" href="/vouchers/belum?tahun=<%= m.legacy_year %>&q=<%= encodeURIComponent(m.name) %>" title="Voucher lama (sebelum sistem kasir) yang belum diambil"><%= m.legacy_pending %> voucher lama</a><% } %></td>
           <td><%= m.employment_status || '—' %></td>
           <td class="small"><%= fmt.date(m.joined_at) %></td>
+          <td class="r"><% if (m.sales_count) { %><span class="strong"><%= fmt.rupiah(m.sales_total) %></span><div class="xs muted"><%= fmt.num(m.sales_count) %> transaksi</div><% } else { %><span class="muted">—</span><% } %></td>
           <td class="r"><% if (m.vouchers_active) { %><span class="badge gold"><%- icon('ticket', 'sm') %> <%= m.vouchers_active %></span><% } else { %><span class="muted">0</span><% } %></td>
           <td class="r"><%= fmt.rupiah(m.vouchers_value) %></td>
           <td><span class="badge <%= m.is_active ? 'green' : '' %>"><%= m.is_active ? 'Aktif' : 'Nonaktif' %></span></td>

@@ -6,6 +6,7 @@ const { fail } = require('../lib/errors');
 const { audit } = require('../lib/audit');
 const { ymd, ym } = require('../lib/format');
 const voucherService = require('../services/voucherService');
+const legacyVouchers = require('../services/legacyVoucherService');
 const { requireAdmin } = require('../middleware/auth');
 const router = express.Router();
 router.use('/members', requireAdmin);
@@ -25,8 +26,13 @@ router.get('/members', async (req, res) => {
   const rows = await db.query(
     `SELECT m.*,
        (SELECT COUNT(*) FROM vouchers v WHERE v.member_id = m.id AND v.status='AKTIF' AND v.issued_at <= NOW() AND v.expires_at >= NOW()) AS vouchers_active,
-       (SELECT COALESCE(SUM(face_value),0) FROM vouchers v WHERE v.member_id = m.id AND v.status='AKTIF' AND v.issued_at <= NOW() AND v.expires_at >= NOW()) AS vouchers_value
-     FROM members m ORDER BY m.member_no`);
+       (SELECT COALESCE(SUM(face_value),0) FROM vouchers v WHERE v.member_id = m.id AND v.status='AKTIF' AND v.issued_at <= NOW() AND v.expires_at >= NOW()) AS vouchers_value,
+       COALESCE(sp.trx, 0) AS sales_count, COALESCE(sp.total, 0) AS sales_total,
+       (SELECT COUNT(*) FROM legacy_vouchers lv WHERE lv.member_id = m.id AND lv.status = 'BELUM' AND NOT EXISTS (SELECT 1 FROM vouchers v WHERE v.member_id = lv.member_id AND v.period = lv.period)) AS legacy_pending,
+       (SELECT MIN(LEFT(lv.period, 4)) FROM legacy_vouchers lv WHERE lv.member_id = m.id AND lv.status = 'BELUM' AND NOT EXISTS (SELECT 1 FROM vouchers v WHERE v.member_id = lv.member_id AND v.period = lv.period)) AS legacy_year
+     FROM members m
+     LEFT JOIN (SELECT member_id, COUNT(*) AS trx, SUM(subtotal) AS total FROM sales WHERE status = 'SELESAI' AND member_id IS NOT NULL GROUP BY member_id) sp ON sp.member_id = m.id
+     ORDER BY m.member_no`);
   res.page('members/index', { title: 'Anggota', rows });
 });
 
@@ -55,7 +61,12 @@ router.get('/members/:id', async (req, res) => {
      WHERE member_id = ? ORDER BY id DESC LIMIT 50`, [member.id]);
   const summary = await voucherService.summaryForMember(member.id);
   const hasCurrent = vouchers.some((x) => x.period === ym());
-  res.page('members/show', { title: member.name, member, vouchers, sales, summary, hasCurrent, currentPeriod: ym() });
+  const spending = await db.one(
+    `SELECT COUNT(*) AS trx, COALESCE(SUM(subtotal), 0) AS total, COALESCE(SUM(voucher_applied), 0) AS voucher,
+            COALESCE(SUM(IF(created_at >= ?, subtotal, 0)), 0) AS this_year
+     FROM sales WHERE member_id = ? AND status = 'SELESAI'`, [`${ym().slice(0, 4)}-01-01 00:00:00`, member.id]);
+  const legacyPending = await legacyVouchers.pendingForMember(member.id);
+  res.page('members/show', { title: member.name, member, vouchers, sales, summary, hasCurrent, currentPeriod: ym(), spending, legacyPending });
 });
 
 router.get('/members/:id/edit', async (req, res) => {

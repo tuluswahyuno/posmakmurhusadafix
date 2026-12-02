@@ -1,6 +1,6 @@
 <div class="page-head">
   <div><h1>Voucher Anggota</h1><div class="sub">Setiap bulan admin menerbitkan 1 voucher <%= fmt.rupiah(cfg.voucher_value) %> untuk setiap anggota aktif, berlaku 1 tahun.</div></div>
-  <a class="btn" href="/reports/voucher?preset=month"><%- icon('chart-column', 'sm') %> Laporan voucher</a>
+  <div class="actions"><a class="btn" href="/vouchers/belum"><%- icon('tickets', 'sm') %> Voucher belum digunakan</a><a class="btn" href="/reports/voucher?preset=month"><%- icon('chart-column', 'sm') %> Laporan voucher</a></div>
 </div>
 
 <div class="card issue-hero <%= next.issued ? 'done' : (next.started ? 'todo' : 'wait') %>" style="margin-bottom:16px">
