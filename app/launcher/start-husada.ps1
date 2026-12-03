@@ -137,9 +137,11 @@ $node = if (Test-Path $bundled) { $bundled } else { (Get-Command node -ErrorActi
 if (-not $node) { Show-Error 'Node.js tidak ditemukan (app\runtime\node\node.exe hilang). Copy ulang folder aplikasi secara lengkap.' }
 
 if ($stale) {
-  Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*src\server.js*' -or $_.CommandLine -like '*src/server.js*' } |
-    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  # matikan proses node yang memegang port aplikasi (CommandLine bisa kosong bila server dinyalakan dengan hak berbeda)
+  Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique |
+    ForEach-Object { $p = Get-Process -Id $_ -ErrorAction SilentlyContinue; if ($p -and $p.ProcessName -eq 'node') { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue } }
   for ($i = 0; $i -lt 50 -and (Test-Port $Port); $i++) { Start-Sleep -Milliseconds 200 }
+  if (Test-Port $Port) { Show-Error "Server Husada Mart versi lama masih berjalan dan tidak bisa dimatikan.`nRestart komputer ini, lalu buka Husada Mart lagi." }
 }
 
 if (-not (Test-Port $Port)) {
