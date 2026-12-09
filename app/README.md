@@ -138,10 +138,10 @@ Komputer kasir lain di jaringan yang sama bisa membuka `http://<IP-PC-server>:30
 
 - Backup otomatis berjalan setiap hari pukul 22.00 ke folder `app/backups`. Yang disimpan adalah 30 file terakhir.
 - Backup manual bisa lewat menu Pengaturan → *Backup sekarang*, atau perintah `npm run backup`.
-- Untuk memulihkan dari backup:
-  ```bash
-  mysql -u root kasir_mh < backups/kasir_mh-YYYYMMDD-HHMMSS.sql
-  ```
+- Untuk memulihkan dari backup, klik dua kali **`PULIHKAN-BACKUP.bat`**, pilih nomor backup (Enter = paling baru), lalu konfirmasi. Aplikasi dimatikan dulu, MySQL dinyalakan, lalu data dipulihkan. Isi database sebelumnya tetap disimpan ke `backups/kasir_mh-sebelum-pulih-*.sql`, jadi pemulihan bisa dibatalkan dengan `npm run restore -- kasir_mh-sebelum-pulih-....sql`.
+- Setelah Laragon dipasang ulang (database kosong), **`PASANG-HUSADA-MART.bat`** otomatis menawarkan pemulihan dari backup terbaru sebelum mengimpor data awal Excel.
+- Backup dari PC lain atau flashdisk: copy file `kasir_mh-YYYYMMDD-HHMMSS.sql` (nama jangan diubah) ke folder `app/backups`, lalu jalankan `PULIHKAN-BACKUP.bat`.
+- Lewat perintah: `npm run restore` (backup terbaru) atau `npm run restore -- <nama-file.sql>`.
 - Simpan salinan backup di flashdisk atau cloud secara berkala.
 
 ## 9. Mode demo (mencoba tanpa menyentuh data asli)

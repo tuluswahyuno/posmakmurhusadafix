@@ -83,7 +83,24 @@ Push-Location $AppDir
 if ($LASTEXITCODE -ne 0) { Pop-Location; Fail "Gagal membuat struktur database (lihat pesan merah di atas).`n`nPenyebab umum:`n- MySQL di Laragon masih versi 5.7: klik kanan ikon Laragon > MySQL > Version > pilih mysql-8.x, lalu Stop & Start All.`n- Password MySQL tidak cocok: periksa DB_USER / DB_PASSWORD di file .env." }
 $check = & $node -e "require('./src/config');const db=require('./src/db');db.query('SELECT (SELECT COUNT(*) FROM products) p, (SELECT COUNT(*) FROM users) u').then(r=>{console.log(r[0].p+','+r[0].u);return db.close()})"
 $counts = "$check".Trim().Split(',')
-if ([int]$counts[0] -eq 0 -and [int]$counts[1] -eq 0) {
+$restored = $false
+if ([int]$counts[0] -eq 0 -and [int]$counts[1] -eq 0 -and -not $Uji) {
+  # database kosong (mis. Laragon baru dipasang ulang): tawarkan pulihkan dari backup lama di app\backups
+  $latest = @(& $node scripts\restore.js --list) | Where-Object { $_ } | Select-Object -First 1
+  if ($latest) {
+    $name = $latest.Split('|')[0]
+    $ans = [System.Windows.Forms.MessageBox]::Show("Database masih kosong, tetapi ada backup data lama:`n`n   $name`n`nPulihkan data toko dari backup ini?`n`nYa     = pulihkan data lama (barang, anggota, transaksi, voucher, akun)`nTidak = mulai baru dengan data awal dari file Excel", 'Pemasangan Husada Mart', 'YesNo', 'Question')
+    if ($ans -eq 'Yes') {
+      Write-Host "    Memulihkan data dari backup $name ..."
+      & $node scripts\restore.js $name
+      if ($LASTEXITCODE -ne 0) { Pop-Location; Fail "Pemulihan dari backup $name gagal (lihat pesan merah di atas)." }
+      Ok "Data lama dipulihkan dari $name"
+      $restored = $true
+    }
+  }
+}
+if ($restored) { }   # data lama sudah dipulihkan, tidak impor Excel
+elseif ([int]$counts[0] -eq 0 -and [int]$counts[1] -eq 0) {
   Write-Host '    Database kosong, mengimpor data awal dari file Excel...'
   & $node scripts\import-initial.js
   if ($LASTEXITCODE -ne 0) { Pop-Location; Fail 'Import data awal gagal. Pastikan 2 file Excel (barang & anggota) ada di folder di atas folder app.' }
@@ -103,6 +120,11 @@ Write-Host '=============================================' -ForegroundColor Gree
 Write-Host '   PEMASANGAN SELESAI' -ForegroundColor Green
 Write-Host '=============================================' -ForegroundColor Green
 Write-Host 'Klik ikon "Husada Mart" di Desktop untuk mulai.'
+if ($restored) {
+  Write-Host 'Data lama sudah dipulihkan: login memakai akun & password yang lama.'
+  [System.Windows.Forms.MessageBox]::Show("Pemasangan selesai dan data lama sudah dipulihkan.`n`nKlik ikon 'Husada Mart' di Desktop, lalu login dengan akun & password yang lama.", 'Husada Mart', 'OK', 'Information') | Out-Null
+  exit 0
+}
 Write-Host 'Akun awal (wajib ganti password saat login pertama):'
 Write-Host '   admin  / husada2026'
 Write-Host '   kasir1 / kasir2026'
