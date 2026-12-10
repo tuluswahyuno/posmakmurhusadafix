@@ -1,12 +1,14 @@
 CARA PAKAI (di komputer kasir)
 ==============================
-1. Salin SELURUH folder "perbaiki-mysql" ini ke komputer kasir (misal ke Desktop).
-   Kalau berupa ZIP: klik kanan > Extract All dulu, jangan dijalankan dari dalam ZIP.
-2. Tutup Laragon bila sedang terbuka.
-3. Klik dua kali PERBAIKI-MYSQL.bat lalu tunggu sampai selesai.
-   Bila muncul permintaan izin (Visual C++), klik YES.
-4. Bila tertulis BERHASIL: buka aplikasi Husada Mart seperti biasa.
-   Bila GAGAL: kirim file hasil-perbaikan.txt (ada di folder ini).
+1. Hapus folder perbaiki-mysql yang lama.
+2. Klik kanan perbaiki-mysql.zip > Extract All > Extract.
+3. Tutup Laragon bila sedang terbuka.
+4. Buka folder hasil ekstrak, klik dua kali DIAGNOSA-MYSQL.bat.
+   Tunggu sampai muncul tulisan SELESAI (sekitar 2-5 menit).
+5. Bila tertulis BERHASIL: MySQL sudah menyala, buka Husada Mart.
+6. Apa pun hasilnya, kirim file diagnosa-mysql-kasir.zip yang
+   muncul di DESKTOP ke pembuat aplikasi.
 
-Data MySQL tidak diubah; cadangannya otomatis dibuat di
-C:\laragon\data\mysql-8-cadangan-<tanggal>.
+Data asli MySQL tidak diubah selama uji (semua uji memakai salinan).
+File yang disingkirkan saat perbaikan disimpan di
+C:\laragon\diagnosa-<tanggal>ile-disingkirkan
