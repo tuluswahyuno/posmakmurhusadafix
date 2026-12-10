@@ -22,3 +22,9 @@ desktop.ini
 app/node_modules/lucide-static/font/
 app/node_modules/lucide-static/dist/
 app/node_modules/**/*.map
+
+# paket perbaikan MySQL (file biner besar, dibagikan lewat ZIP)
+perbaiki-mysql/lib/
+perbaiki-mysql/vc_redist.x64.exe
+perbaiki-mysql/hasil-perbaikan.txt
+perbaiki-mysql.zip
