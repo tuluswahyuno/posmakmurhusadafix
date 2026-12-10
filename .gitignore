@@ -28,3 +28,5 @@ perbaiki-mysql/lib/
 perbaiki-mysql/vc_redist.x64.exe
 perbaiki-mysql/hasil-perbaikan.txt
 perbaiki-mysql.zip
+perbaiki-mysql/runtime/
+hasil-perbaikan.txt

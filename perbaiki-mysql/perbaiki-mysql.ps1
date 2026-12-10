@@ -112,13 +112,19 @@ if ($stuck) { $stuck | Stop-Process -Force -ErrorAction SilentlyContinue; Start-
 Step 'Mencadangkan folder data MySQL (data asli TIDAK diubah)'
 $stamp  = Get-Date -Format 'yyyyMMdd-HHmmss'
 $backup = "$dataDir-cadangan-$stamp"
-try {
+# sudah ada cadangan dari percobaan sebelumnya (MySQL belum pernah menyala sejak itu) -> tidak perlu dobel
+$prev = Get-ChildItem (Split-Path -Parent $dataDir) -Directory -Filter "$(Split-Path -Leaf $dataDir)-cadangan-*" -ErrorAction SilentlyContinue |
+  Sort-Object Name -Descending | Select-Object -First 1
+if ($prev) {
+  $backup = $prev.FullName
+  Ok "Cadangan sebelumnya sudah ada, dipakai: $backup"
+} else { try {
   Copy-Item -Path $dataDir -Destination $backup -Recurse -Force
   $mb = [math]::Round(((Get-ChildItem $backup -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), 1)
   Ok "Cadangan dibuat: $backup ($mb MB)"
 } catch {
   Fail "Gagal mencadangkan folder data: $($_.Exception.Message)`nPastikan ruang disk cukup, lalu jalankan lagi."
-}
+} }
 
 # ---------- 3. Salin DLL plugin ----------
 Step 'Menyalin file plugin MySQL yang hilang'
@@ -140,30 +146,39 @@ if (-not (Test-Path $keyDll)) {
 }
 Ok 'component_reference_cache.dll ada di tempatnya'
 
-# ---------- 4. Visual C++ Runtime (selalu dipasang / diperbarui ke versi terbaru) ----------
-# MySQL 8.0.30 butuh Visual C++ 2019 ke atas; runtime versi lama membuat mysqld crash tanpa pesan.
-Step 'Memasang / memperbarui Microsoft Visual C++ Runtime (klik YES bila diminta izin)'
+# ---------- 4. Visual C++ Runtime ----------
+# a) runtime sistem harus ada (dipakai juga oleh DLL lain)
+Step 'Memeriksa Microsoft Visual C++ Runtime'
 $sys = Join-Path $env:WINDIR 'System32'
-foreach ($n in @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')) {
+$rtNames = @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')
+foreach ($n in $rtNames) {
   $f = Join-Path $sys $n
-  if (Test-Path $f) { Write-Host "    sebelum: $n versi $((Get-Item $f).VersionInfo.FileVersion)" } else { Write-Host "    sebelum: $n TIDAK ADA" }
+  if (Test-Path $f) { Write-Host "    sistem: $n versi $((Get-Item $f).VersionInfo.FileVersion)" } else { Write-Host "    sistem: $n TIDAK ADA" }
 }
-$vc = Join-Path $Here 'vc_redist.x64.exe'
-if (-not (Test-Path $vc)) { Fail 'vc_redist.x64.exe tidak ada di folder paket.' }
-try {
-  $p = Start-Process $vc -ArgumentList '/install', '/passive', '/norestart' -Verb RunAs -Wait -PassThru
-  switch ($p.ExitCode) {
-    0       { Ok 'Visual C++ Runtime terpasang / diperbarui' }
-    1638    { Ok 'Visual C++ Runtime versi terbaru sudah terpasang' }
-    3010    { Warn 'Visual C++ terpasang, tetapi Windows minta RESTART. Restart komputer lalu jalankan perbaikan ini lagi.' }
-    default { Warn "Pemasang Visual C++ selesai dengan kode $($p.ExitCode)" }
+if ($rtNames | Where-Object { -not (Test-Path (Join-Path $sys $_)) }) {
+  Warn 'Runtime sistem belum lengkap -> memasang Visual C++ Runtime (klik YES bila diminta izin)'
+  $vc = Join-Path $Here 'vc_redist.x64.exe'
+  if (Test-Path $vc) {
+    try { $p = Start-Process $vc -ArgumentList '/install', '/passive', '/norestart' -Verb RunAs -Wait -PassThru; Ok "Pemasang Visual C++ selesai (kode $($p.ExitCode))" }
+    catch { Warn "Pemasangan Visual C++ dibatalkan / gagal: $($_.Exception.Message)" }
   }
-} catch {
-  Warn "Pemasangan Visual C++ dibatalkan / gagal: $($_.Exception.Message)"
 }
-foreach ($n in @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')) {
-  $f = Join-Path $sys $n
-  if (Test-Path $f) { Write-Host "    sesudah: $n versi $((Get-Item $f).VersionInfo.FileVersion)" } else { Write-Host "    sesudah: $n TIDAK ADA" -ForegroundColor Red }
+# b) Visual C++ Runtime 14.50 (terbaru) membuat mysqld 8.0.30 crash (0xC0000409) saat start.
+#    Solusi: taruh runtime 14.44 yang terbukti cocok DI FOLDER bin MySQL. Windows memakai DLL
+#    dari folder program lebih dulu, jadi hanya MySQL yang terpengaruh; program lain tetap normal.
+Step 'Memasang Visual C++ Runtime khusus untuk MySQL (versi 14.44, hanya di folder MySQL)'
+$rtSrc = Join-Path $Here 'runtime'
+$binDir = Join-Path $mysqlDir.FullName 'bin'
+foreach ($n in $rtNames) {
+  $src = Join-Path $rtSrc $n
+  if (-not (Test-Path $src)) { Fail "File paket tidak lengkap: runtime\$n tidak ada. Ekstrak ulang perbaiki-mysql.zip." }
+  Copy-Item $src (Join-Path $binDir $n) -Force
+}
+Start-Sleep -Seconds 2
+foreach ($n in $rtNames) {
+  $f = Join-Path $binDir $n
+  if (Test-Path $f) { Ok "$n versi $((Get-Item $f).VersionInfo.FileVersion) -> $binDir" }
+  else { Fail "$n hilang dari $binDir setelah disalin -> kemungkinan dihapus antivirus. Tambahkan C:\laragon ke pengecualian antivirus lalu jalankan lagi." }
 }
 
 # ---------- 5. Nyalakan MySQL ----------
