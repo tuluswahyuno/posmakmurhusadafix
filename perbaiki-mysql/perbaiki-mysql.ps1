@@ -140,37 +140,46 @@ if (-not (Test-Path $keyDll)) {
 }
 Ok 'component_reference_cache.dll ada di tempatnya'
 
-# ---------- 4. Visual C++ Runtime ----------
-Step 'Memeriksa Microsoft Visual C++ Runtime'
+# ---------- 4. Visual C++ Runtime (selalu dipasang / diperbarui ke versi terbaru) ----------
+# MySQL 8.0.30 butuh Visual C++ 2019 ke atas; runtime versi lama membuat mysqld crash tanpa pesan.
+Step 'Memasang / memperbarui Microsoft Visual C++ Runtime (klik YES bila diminta izin)'
 $sys = Join-Path $env:WINDIR 'System32'
-$need = @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') | Where-Object { -not (Test-Path (Join-Path $sys $_)) }
-if ($need) {
-  Warn "Belum ada: $($need -join ', ') -> memasang Visual C++ Runtime (klik YES bila diminta izin)"
-  $vc = Join-Path $Here 'vc_redist.x64.exe'
-  if (-not (Test-Path $vc)) { Fail 'vc_redist.x64.exe tidak ada di folder paket.' }
-  try {
-    $p = Start-Process $vc -ArgumentList '/install', '/passive', '/norestart' -Verb RunAs -Wait -PassThru
-    Ok "Pemasang Visual C++ selesai (kode $($p.ExitCode))"
-    if ($p.ExitCode -eq 3010) { Warn 'Windows minta RESTART. Restart komputer bila MySQL masih gagal.' }
-  } catch {
-    Fail "Pemasangan Visual C++ dibatalkan / gagal: $($_.Exception.Message)"
+foreach ($n in @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')) {
+  $f = Join-Path $sys $n
+  if (Test-Path $f) { Write-Host "    sebelum: $n versi $((Get-Item $f).VersionInfo.FileVersion)" } else { Write-Host "    sebelum: $n TIDAK ADA" }
+}
+$vc = Join-Path $Here 'vc_redist.x64.exe'
+if (-not (Test-Path $vc)) { Fail 'vc_redist.x64.exe tidak ada di folder paket.' }
+try {
+  $p = Start-Process $vc -ArgumentList '/install', '/passive', '/norestart' -Verb RunAs -Wait -PassThru
+  switch ($p.ExitCode) {
+    0       { Ok 'Visual C++ Runtime terpasang / diperbarui' }
+    1638    { Ok 'Visual C++ Runtime versi terbaru sudah terpasang' }
+    3010    { Warn 'Visual C++ terpasang, tetapi Windows minta RESTART. Restart komputer lalu jalankan perbaikan ini lagi.' }
+    default { Warn "Pemasang Visual C++ selesai dengan kode $($p.ExitCode)" }
   }
-} else {
-  Ok 'Visual C++ Runtime sudah terpasang'
+} catch {
+  Warn "Pemasangan Visual C++ dibatalkan / gagal: $($_.Exception.Message)"
+}
+foreach ($n in @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')) {
+  $f = Join-Path $sys $n
+  if (Test-Path $f) { Write-Host "    sesudah: $n versi $((Get-Item $f).VersionInfo.FileVersion)" } else { Write-Host "    sesudah: $n TIDAK ADA" -ForegroundColor Red }
 }
 
 # ---------- 5. Nyalakan MySQL ----------
-Step 'Menyalakan MySQL'
+Step 'Menyalakan MySQL (bisa sampai beberapa menit bila MySQL sedang memulihkan data)'
 $errLog = Join-Path $dataDir 'mysqld.log'
-$logStart = if (Test-Path $errLog) { (Get-Item $errLog).Length } else { 0 }
+$startTime = Get-Date
 $mysqld = Start-Process -FilePath (Join-Path $mysqlDir.FullName 'bin\mysqld.exe') `
   -ArgumentList @("--defaults-file=`"$ini`"", "--log-error=`"$errLog`"") -WindowStyle Hidden -PassThru
-$limit = [DateTime]::Now.AddSeconds(90)
-$up = $false
+$null = $mysqld.Handle   # agar ExitCode terbaca setelah proses berhenti
+$limit = [DateTime]::Now.AddSeconds(300)
+$up = $false; $n = 0
 while ([DateTime]::Now -lt $limit) {
   if (Test-Port 3306) { $up = $true; break }
   if ($mysqld.HasExited) { break }
   Start-Sleep -Milliseconds 500
+  $n++; if ($n % 20 -eq 0) { Write-Host "    ... masih menunggu ($([int]($n / 2)) detik)" }
 }
 
 if ($up) {
@@ -186,13 +195,42 @@ if ($up) {
 }
 
 Write-Host ''
-Write-Host '--- Log MySQL terbaru ---' -ForegroundColor Yellow
+if ($mysqld.HasExited) {
+  $code = $mysqld.ExitCode
+  $hex = '0x{0:X8}' -f ([int64]$code -band 0xFFFFFFFF)
+  Warn "Proses MySQL BERHENTI sendiri, kode keluar $code ($hex)"
+  switch ($hex) {
+    '0xC0000135' { Warn 'Artinya: ada file DLL yang dibutuhkan MySQL tidak ditemukan.' }
+    '0xC0000005' { Warn 'Artinya: MySQL crash (access violation) - biasanya runtime/antivirus.' }
+    '0xC000007B' { Warn 'Artinya: DLL 32-bit/64-bit tercampur.' }
+    '0xC0000409' { Warn 'Artinya: MySQL crash (stack buffer overrun).' }
+  }
+} else {
+  Warn 'MySQL masih berjalan setelah 5 menit tetapi belum siap menerima koneksi (port 3306 tertutup).'
+}
+
+Write-Host ''
+Write-Host '--- 40 baris terakhir log MySQL ---' -ForegroundColor Yellow
 if (Test-Path $errLog) {
   $fs = [IO.File]::Open($errLog, 'Open', 'Read', 'ReadWrite')
-  try {
-    if ($fs.Length -gt $logStart) { [void]$fs.Seek($logStart, 'Begin') }
-    $txt = (New-Object IO.StreamReader($fs)).ReadToEnd()
-  } finally { $fs.Close() }
-  $txt -split "`r?`n" | Where-Object { $_ } | Select-Object -Last 25 | ForEach-Object { Write-Host "  $_" }
+  try { $txt = (New-Object IO.StreamReader($fs)).ReadToEnd() } finally { $fs.Close() }
+  $txt -split "`r?`n" | Where-Object { $_ } | Select-Object -Last 40 | ForEach-Object { Write-Host "  $_" }
 } else { Write-Host '  (file log tidak ada)' }
-Fail 'MySQL masih belum mau menyala. Coba RESTART komputer lalu jalankan perbaikan ini sekali lagi.'
+
+Write-Host ''
+Write-Host '--- Catatan crash dari Windows (Event Log) ---' -ForegroundColor Yellow
+try {
+  $ev = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $startTime.AddMinutes(-1) } -ErrorAction SilentlyContinue |
+    Where-Object { $_.Message -match 'mysqld' } | Select-Object -First 5
+  if ($ev) { $ev | ForEach-Object { Write-Host "  [$($_.TimeCreated)] $($_.ProviderName) id=$($_.Id)"; ($_.Message -split "`r?`n" | Select-Object -First 12) | ForEach-Object { Write-Host "    $_" } } }
+  else { Write-Host '  (tidak ada catatan crash mysqld)' }
+} catch { Write-Host "  (gagal membaca Event Log: $($_.Exception.Message))" }
+
+Write-Host ''
+Write-Host '--- Port 3306 dipakai program lain? ---' -ForegroundColor Yellow
+try {
+  $c = Get-NetTCPConnection -LocalPort 3306 -State Listen -ErrorAction SilentlyContinue
+  if ($c) { $c | ForEach-Object { $pp = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue; Write-Host "  dipakai oleh: $($pp.ProcessName) ($($pp.Path))" } }
+  else { Write-Host '  (tidak ada)' }
+} catch { Write-Host '  (tidak bisa diperiksa)' }
+Fail 'MySQL masih belum mau menyala. Kirim file hasil-perbaikan.txt ke pembuat aplikasi.'
