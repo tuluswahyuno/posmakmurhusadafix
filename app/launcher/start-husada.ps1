@@ -90,6 +90,16 @@ if (-not $OnlyMySql) {
 }
 
 # ---------- 2. MySQL ----------
+# MySQL sedang dalam proses menyala (mis. oleh Laragon saat Windows start) tetapi port belum terbuka:
+# TUNGGU, jangan menyalakan mysqld kedua. Dua mysqld di folder data yang sama merusak start berikutnya
+# (pernah terjadi di komputer kasir: mysqld crash 0xC0000409 sampai file sisa di folder data dibersihkan).
+if (-not (Test-Port 3306) -and (Get-Process mysqld -ErrorAction SilentlyContinue)) {
+  Write-Log 'mysqld sudah berjalan, menunggu port 3306...'
+  if (-not (Wait-Port 3306 90)) { Write-Log 'mysqld yang berjalan tidak membuka port 3306 dalam 90 detik' }
+}
+if (-not (Test-Port 3306) -and (Get-Process mysqld -ErrorAction SilentlyContinue)) {
+  Show-Error "MySQL sedang berjalan tetapi belum bisa dipakai.`nTutup Laragon (klik kanan ikon Laragon > Exit), tunggu 10 detik, lalu klik ikon Husada Mart lagi."
+}
 if (-not (Test-Port 3306)) {
   . (Join-Path $PSScriptRoot 'cari-laragon.ps1')
   if (-not $LaragonDir -and $LaragonPath) { $LaragonDir = $LaragonPath }
