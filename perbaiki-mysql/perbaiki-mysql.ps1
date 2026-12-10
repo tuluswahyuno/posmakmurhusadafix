@@ -52,7 +52,14 @@ Write-Host "Komputer: $env:COMPUTERNAME"
 
 $srcPlugin = Join-Path $Here 'lib\plugin'
 if (-not (Test-Path (Join-Path $srcPlugin 'component_reference_cache.dll'))) {
-  Fail "File paket tidak lengkap: lib\plugin\component_reference_cache.dll tidak ada di folder ini.`nSalin ULANG seluruh folder perbaiki-mysql (termasuk folder lib), lalu jalankan lagi."
+  Write-Host "Folder paket: $Here"
+  if ($Here -like "$env:TEMP*" -or $Here -like '*\Temp\*') {
+    Fail "PERBAIKI-MYSQL.bat dijalankan langsung dari DALAM file ZIP, jadi file DLL tidak ikut terbaca.`nTutup jendela ini, klik kanan perbaiki-mysql.zip > Extract All > Extract,`nlalu buka folder hasil ekstrak dan klik dua kali PERBAIKI-MYSQL.bat di sana."
+  }
+  if (-not (Test-Path (Join-Path $Here 'vc_redist.x64.exe'))) {
+    Fail "Folder ini bukan paket lengkap (kemungkinan folder hasil update git, yang memang tanpa file DLL).`nPakai folder hasil ekstrak perbaiki-mysql.zip (dikirim lewat AnyDesk / flashdisk)."
+  }
+  Fail "File lib\plugin\component_reference_cache.dll hilang dari paket -> kemungkinan DIHAPUS ANTIVIRUS (Smadav / Windows Defender).`nPulihkan file dari karantina antivirus / matikan sementara antivirus,`nekstrak ulang perbaiki-mysql.zip, lalu jalankan lagi."
 }
 
 # ---------- 1. Laragon & MySQL ----------
